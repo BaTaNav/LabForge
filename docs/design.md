@@ -1,0 +1,70 @@
+# Design-logboek LabForge
+
+Per keuze: wat getest is, het resultaat, wat weerhouden is en waarom.
+
+---
+
+## 2026-11-17 — Testomgeving Hyper-V
+
+### Keuze testhost
+| Getest | Resultaat |
+|---|---|
+| Eigen pc (Windows 11 Pro) | Hyper-V aanwezig, maar `Get-VMHost` gaf "geen rechten" en remoting naar `localhost` faalde (fout 0x8009030e bij aanmelden met Microsoft-account) |
+| Home server met Windows Server 2025 Datacenter (LF-HV01) | Hyper-V geïnstalleerd en bereikbaar via PowerShell-remoting |
+
+**Weerhouden:** home server LF-HV01.
+**Waarom:** sluit aan bij de echte situatie (LabForge op de pc stuurt een aparte host aan via remoting). Later uit te breiden naar Azure.
+
+**Specs LF-HV01:** 8 logische cores, 8 GB RAM, 88 GB vrij op C:.
+→ RAM is de beperkende factor; geschikt voor tests met een beperkt aantal kleine VM's.
+
+### Toegang tot de host van op afstand
+| Getest | Resultaat |
+|---|---|
+| Tailscale + RDP | Werkt |
+| Tailscale + PowerShell-remoting (WinRM, poort 5985) | Werkt, na toevoegen van het Tailscale-IP aan `TrustedHosts` op de client |
+
+**Weerhouden:** Tailscale.
+**Waarom:** geen poorten open op de router nodig (RDP/WinRM niet blootgesteld aan internet).
+
+**Problemen onderweg:**
+- WinRM-service op de Windows 11-client stond niet gestart → `WSMan:`-provider onbruikbaar. Opgelost met `Start-Service WinRM` en `StartupType Automatic`.
+- Werkgroep (geen domein) → `TrustedHosts` op de client verplicht.
+
+### Basis-image
+| Getest | Resultaat |
+|---|---|
+| Alpine Linux 3.24 (virt-ISO), Gen 2 VM, 512 MB RAM, 4 GB VHDX | Installatie OK, opstart snel |
+| Secure Boot aan | Uitgezet (`Set-VMFirmware -EnableSecureBoot Off`) |
+| IP-rapportering naar Hyper-V zonder `hvtools` | `Key-Value Pair Exchange` = **No Contact**, geen IP zichtbaar in `Get-VM` |
+| Met `hvtools` (`hv_kvp_daemon`) | IP zichtbaar in `Get-VM` |
+
+**Weerhouden:** `alpine-base.vhdx` als read-only parent, met `hvtools`.
+
+### Differencing disks
+| Getest | Resultaat |
+|---|---|
+| `New-VHD -Differencing` op basis van `alpine-base.vhdx` | Kind-VHDX na opstart: 36 MB |
+
+**Weerhouden:** differencing disks per student.
+**Waarom:** weinig schijfruimte per student en snelle aanmaak.
+
+### Netwerk (build)
+| Getest | Resultaat |
+|---|---|
+| Internal switch `LF-Build` + `New-NetNat` (192.168.250.0/24) | VM heeft internet en is bereikbaar vanaf de host (ping OK) |
+
+**Opmerking:** alle klonen erven het vaste IP 192.168.250.10 uit de basis-image → vereist een geïsoleerde switch per student (zie kaart "Geïsoleerd netwerk per student").
+
+### Markering van resources via Notes
+| Getest | Resultaat |
+|---|---|
+| `Set-VM -Notes 'LabForge;session=test;student=01'` | Notes zichtbaar via `Get-VM` |
+| `New-VMSwitch -Notes 'LabForge;role=build'` | Switch aangemaakt met Notes |
+
+### Vaststelling: dubbele VM-namen
+Een commando per ongeluk twee keer uitvoeren maakte **twee VM's met dezelfde naam** (`LF-test01`) aan. Hyper-V verbiedt dat niet.
+
+**Gevolg voor het ontwerp:**
+- Pre-check: controleren of een VM-naam al bestaat vóór aanmaak.
+- Opruimen op basis van VM-Id + Notes-markering, nooit enkel op naam.

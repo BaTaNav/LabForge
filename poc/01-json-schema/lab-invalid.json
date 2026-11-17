@@ -1,0 +1,6 @@
+{
+  "name": "poc-lab",
+  "machines": [
+    { "name": "Alpine", "image": "alpine-base.vhdx", "cpu": "1" }
+  ]
+}

@@ -140,3 +140,28 @@ Code: `poc/03-vmgroup/`
 **Waarom:** werkt voor VM's én switches, kan sessie- en student-id bevatten, en vraagt geen extra objecten die zelf ook opgeruimd moeten worden.
 
 **Mogelijk later:** VM-groep per sessie als *extra* hulpmiddel (bv. alle VM's van een sessie in één keer starten/stoppen), maar niet als bron van waarheid voor opruimen.
+
+
+
+
+---
+
+## 2026-11-17 — PoC 4: GUI-technologie
+
+Code: `poc/04-gui/`
+Test: zelfde knop in beide GUI's → roept `Get-LFVersion` aan + 5 s wachten (simuleert trage uitrol).
+
+| | Pode.Web | WinForms |
+|---|---|---|
+| Werkte meteen | Ja, geen fouten | Ja, geen fouten |
+| Regels code (incl. commentaar) | 20 | 19 |
+| Blijft reageren tijdens 5 s actie | Ja | **Nee**, venster bevriest tot de actie klaar is |
+| Uitzicht | Moderne webinterface (dark theme, cards, toast-melding) | Basic Windows-venster met knop |
+| Gebruik vanaf andere toestellen | Via browser (mits endpoint opengezet) | Enkel lokaal op Windows |
+| Module-functies aanroepen | Via `Import-PodeModule` (eigen runspaces) | Rechtstreeks |
+| Extra dependency | Modules `Pode` + `Pode.Web` | Geen (ingebouwd in Windows) |
+
+**Weerhouden:** Pode.Web.
+**Waarom:** voor nagenoeg dezelfde hoeveelheid code een duidelijk mooiere interface, bruikbaar via de browser, en de GUI blijft reageren tijdens trage acties. Bij WinForms zou een uitrol van meerdere minuten het venster volledig laten bevriezen, tenzij je extra code schrijft met runspaces/jobs.
+
+**Aandachtspunt:** scriptblocks in Pode.Web draaien in aparte runspaces → module moet via `Import-PodeModule` geladen worden; variabelen/credentials niet zomaar beschikbaar.

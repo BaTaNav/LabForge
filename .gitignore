@@ -1,0 +1,27 @@
+# Logs
+logs/
+*.log
+
+# Gegenereerde lab-manifests / sessiedata
+manifests/
+sessions/
+*.manifest.json
+
+# Secrets & lokale config
+Config/*.config.psd1
+!Config/*.config.example.psd1
+*.secret*
+*.key
+*.pfx
+*.cred.xml
+.env
+
+# Testoutput
+TestResults/
+coverage.xml
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json

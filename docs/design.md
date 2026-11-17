@@ -120,3 +120,23 @@ Test: VM's aanmaken (differencing disk + VM + Notes), niet gestart, op LF-HV01 v
 - Opruimen op basis van Notes (`LabForge;session=poc2*`) verwijderde alle 2×N VM's + disks correct.
 
 **Kanttekening:** de sequentiële test liep telkens eerst; mogelijk beïnvloedt dat de meting licht.
+
+
+---
+
+## 2026-11-17 — PoC 3: VM-groepen vs Notes-markering
+
+Code: `poc/03-vmgroup/`
+
+| Vraag | VM-groep (`New-VMGroup`) | Notes-markering |
+|---|---|---|
+| Sessie terugvinden vanuit VM | Ja (`(Get-VM).Groups`) | Ja (`(Get-VM).Notes`) |
+| vSwitch markeren | **Nee**, enkel VM's of andere groepen | Ja (`New-VMSwitch -Notes`) |
+| Extra info (sessie, student) | Enkel via groepsnaam | Ja, vrij tekstveld |
+| Groep verwijderen met leden | **Faalt** (0x800710D3), eerst leden verwijderen | n.v.t. |
+| VM's na verwijderen groep | Blijven bestaan | n.v.t. |
+
+**Weerhouden:** Notes-markering.
+**Waarom:** werkt voor VM's én switches, kan sessie- en student-id bevatten, en vraagt geen extra objecten die zelf ook opgeruimd moeten worden.
+
+**Mogelijk later:** VM-groep per sessie als *extra* hulpmiddel (bv. alle VM's van een sessie in één keer starten/stoppen), maar niet als bron van waarheid voor opruimen.

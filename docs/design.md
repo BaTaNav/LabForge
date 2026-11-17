@@ -95,3 +95,28 @@ Code: `poc/01-json-schema/`
 **Nadelen / op te volgen:**
 - Geen commentaar in JSON → `description`-velden voorzien in het schema.
 - Alle fouten tegelijk tonen uitzoeken in `Test-LFTemplate`.
+
+
+
+---
+
+## 2026-11-17 — PoC 2: parallelle uitrol
+
+Code: `poc/02-parallel/`
+Test: VM's aanmaken (differencing disk + VM + Notes), niet gestart, op LF-HV01 via remoting.
+
+| VM's | Sequentieel | `ForEach-Object -Parallel` (ThrottleLimit 4) |
+|---|---|---|
+| 4 | 12,2 s | 4,4 s |
+| 8 | 21,7 s | 8,4 s |
+
+**Weerhouden:** `ForEach-Object -Parallel` met `ThrottleLimit` uit config.
+**Waarom:** ±2,6–2,8× sneller bij aanmaak; schaalt beter naarmate er meer studenten zijn.
+
+**Vaststellingen:**
+- Windows Server 2025 heeft standaard enkel PowerShell 5.1-remoting. `-Parallel` vereist PS7 → PS7 installeren én endpoint `PowerShell.7` registreren (`Enable-PSRemoting` vanuit pwsh). Registreren via RDP, niet via remoting (WinRM herstart).
+  → pre-check in `Test-LFHost`.
+- `$using:` in een `-Parallel`-blok binnen `Invoke-Command` wordt al lokaal (op de client) opgelost → fout. Opgelost door waarden via pipeline-objecten door te geven.
+- Opruimen op basis van Notes (`LabForge;session=poc2*`) verwijderde alle 2×N VM's + disks correct.
+
+**Kanttekening:** de sequentiële test liep telkens eerst; mogelijk beïnvloedt dat de meting licht.

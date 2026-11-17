@@ -64,7 +64,7 @@ Per keuze: wat getest is, het resultaat, wat weerhouden is en waarom.
 | `Set-VM -Notes 'LabForge;session=test;student=01'` | Notes zichtbaar via `Get-VM` |
 | `New-VMSwitch -Notes 'LabForge;role=build'` | Switch aangemaakt met Notes |
 
-![Hyper-V Manager met LF-test01](img/testomgeving-hyperv.png)
+![Hyper-V Manager met LF-test01](img/testomgeving-vm.png)
 
 ### Vaststelling: dubbele VM-namen
 Een commando per ongeluk twee keer uitvoeren maakte **twee VM's met dezelfde naam** (`LF-test01`) aan. Hyper-V verbiedt dat niet.

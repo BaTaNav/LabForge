@@ -68,3 +68,30 @@ Een commando per ongeluk twee keer uitvoeren maakte **twee VM's met dezelfde naa
 **Gevolg voor het ontwerp:**
 - Pre-check: controleren of een VM-naam al bestaat vóór aanmaak.
 - Opruimen op basis van VM-Id + Notes-markering, nooit enkel op naam.
+
+
+
+---
+
+## 2026-11-17 — PoC 1: templateformaat
+
+Code: `poc/01-json-schema/`
+
+| Formaat | Inlezen | Validatie | Commentaar mogelijk | Externe module |
+|---|---|---|---|---|
+| JSON + schema | `Test-Json` / `ConvertFrom-Json` (ingebouwd in PS7) | Ja, via `Test-Json -SchemaFile` | Nee (enkel `$comment` / `description` in schema) | Nee |
+| PSD1 | `Import-PowerShellDataFile` | Nee, alles manueel | Ja (`#`) | Nee |
+| YAML | `ConvertFrom-Yaml` | Nee | Ja (`#`) | Ja (`powershell-yaml`) |
+
+**Resultaat validatie (JSON):**
+- Geldige template → `True`
+- Ongeldige template → `The JSON is not valid with the schema: Required properties ["memoryMB"] are not present at '/machines/0'`
+- Foutmelding noemt het veld én de locatie.
+- Slechts de eerste fout wordt getoond, hoewel het bestand er drie bevatte.
+
+**Weerhouden:** JSON + JSON Schema.
+**Waarom:** enige optie met ingebouwde validatie en duidelijke foutmeldingen, zonder externe dependency.
+
+**Nadelen / op te volgen:**
+- Geen commentaar in JSON → `description`-velden voorzien in het schema.
+- Alle fouten tegelijk tonen uitzoeken in `Test-LFTemplate`.

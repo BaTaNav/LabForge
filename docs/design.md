@@ -39,6 +39,8 @@ Per keuze: wat getest is, het resultaat, wat weerhouden is en waarom.
 | IP-rapportering naar Hyper-V zonder `hvtools` | `Key-Value Pair Exchange` = **No Contact**, geen IP zichtbaar in `Get-VM` |
 | Met `hvtools` (`hv_kvp_daemon`) | IP zichtbaar in `Get-VM` |
 
+![Test-VM met Notes en IP](img/testomgeving-vm.png)
+
 **Weerhouden:** `alpine-base.vhdx` als read-only parent, met `hvtools`.
 
 ### Differencing disks
@@ -62,14 +64,14 @@ Per keuze: wat getest is, het resultaat, wat weerhouden is en waarom.
 | `Set-VM -Notes 'LabForge;session=test;student=01'` | Notes zichtbaar via `Get-VM` |
 | `New-VMSwitch -Notes 'LabForge;role=build'` | Switch aangemaakt met Notes |
 
+![Hyper-V Manager met LF-test01](img/testomgeving-hyperv.png)
+
 ### Vaststelling: dubbele VM-namen
 Een commando per ongeluk twee keer uitvoeren maakte **twee VM's met dezelfde naam** (`LF-test01`) aan. Hyper-V verbiedt dat niet.
 
 **Gevolg voor het ontwerp:**
 - Pre-check: controleren of een VM-naam al bestaat vóór aanmaak.
 - Opruimen op basis van VM-Id + Notes-markering, nooit enkel op naam.
-
-
 
 ---
 
@@ -89,14 +91,14 @@ Code: `poc/01-json-schema/`
 - Foutmelding noemt het veld én de locatie.
 - Slechts de eerste fout wordt getoond, hoewel het bestand er drie bevatte.
 
+![Output PoC 1](img/poc1-json.png)
+
 **Weerhouden:** JSON + JSON Schema.
 **Waarom:** enige optie met ingebouwde validatie en duidelijke foutmeldingen, zonder externe dependency.
 
 **Nadelen / op te volgen:**
 - Geen commentaar in JSON → `description`-velden voorzien in het schema.
 - Alle fouten tegelijk tonen uitzoeken in `Test-LFTemplate`.
-
-
 
 ---
 
@@ -109,6 +111,8 @@ Test: VM's aanmaken (differencing disk + VM + Notes), niet gestart, op LF-HV01 v
 |---|---|---|
 | 4 | 12,2 s | 4,4 s |
 | 8 | 21,7 s | 8,4 s |
+
+![Output PoC 2](img/poc2-parallel.png)
 
 **Weerhouden:** `ForEach-Object -Parallel` met `ThrottleLimit` uit config.
 **Waarom:** ±2,6–2,8× sneller bij aanmaak; schaalt beter naarmate er meer studenten zijn.
@@ -136,13 +140,12 @@ Code: `poc/03-vmgroup/`
 | Groep verwijderen met leden | **Faalt** (0x800710D3), eerst leden verwijderen | n.v.t. |
 | VM's na verwijderen groep | Blijven bestaan | n.v.t. |
 
+![Output PoC 3](img/poc3-vmgroup.png)
+
 **Weerhouden:** Notes-markering.
 **Waarom:** werkt voor VM's én switches, kan sessie- en student-id bevatten, en vraagt geen extra objecten die zelf ook opgeruimd moeten worden.
 
 **Mogelijk later:** VM-groep per sessie als *extra* hulpmiddel (bv. alle VM's van een sessie in één keer starten/stoppen), maar niet als bron van waarheid voor opruimen.
-
-
-
 
 ---
 
@@ -160,6 +163,10 @@ Test: zelfde knop in beide GUI's → roept `Get-LFVersion` aan + 5 s wachten (si
 | Gebruik vanaf andere toestellen | Via browser (mits endpoint opengezet) | Enkel lokaal op Windows |
 | Module-functies aanroepen | Via `Import-PodeModule` (eigen runspaces) | Rechtstreeks |
 | Extra dependency | Modules `Pode` + `Pode.Web` | Geen (ingebouwd in Windows) |
+
+![Pode.Web met toast-melding](img/poc4-podeweb.png)
+
+![WinForms bevroren (Not responding)](img/poc4-winforms.png)
 
 **Weerhouden:** Pode.Web.
 **Waarom:** voor nagenoeg dezelfde hoeveelheid code een duidelijk mooiere interface, bruikbaar via de browser, en de GUI blijft reageren tijdens trage acties. Bij WinForms zou een uitrol van meerdere minuten het venster volledig laten bevriezen, tenzij je extra code schrijft met runspaces/jobs.

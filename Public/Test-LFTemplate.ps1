@@ -42,8 +42,30 @@ function Test-LFTemplate {
                 $problems.Add($schemaError.Exception.Message)
             }
         }
+        else {
+            $template = $raw | ConvertFrom-Json
+            $templateName = $template.name
 
-        
+            $fileName = [System.IO.Path]::GetFileNameWithoutExtension($fullPath)
+            if ($template.name -ne $fileName) {
+                $problems.Add("name '$($template.name)' moet gelijk zijn aan de bestandsnaam '$fileName'.")
+            }
+
+            $duplicateMachines = $template.machines | Group-Object -Property name | Where-Object Count -gt 1
+            foreach ($duplicate in $duplicateMachines) {
+                $problems.Add("machines.name '$($duplicate.Name)' komt $($duplicate.Count) keer voor (moet uniek zijn).")
+            }
+
+            foreach ($machine in $template.machines) {
+                $duplicatePorts = $machine.ports |
+                    Group-Object -Property { "$($_.internalPort)/$($_.protocol)" } |
+                    Where-Object Count -gt 1
+                foreach ($duplicate in $duplicatePorts) {
+                    $problems.Add("machines['$($machine.name)'].ports: poort $($duplicate.Name) staat dubbel.")
+                }
+            }
+        }
+
     }    
 
 

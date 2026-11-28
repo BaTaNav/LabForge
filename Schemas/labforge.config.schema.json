@@ -40,4 +40,9 @@
         "Start": { "type": "integer", "minimum": 1024, "maximum": 65535 },
         "End":   { "type": "integer", "minimum": 1024, "maximum": 65535 }
       }
-    }
+    },
+    "ThrottleLimit":  { "type": "integer", "minimum": 1, "maximum": 64 },
+    "PasswordLength": { "type": "integer", "minimum": 12, "maximum": 64 },
+    "SecretVault":    { "type": "string", "minLength": 1 }
+  }
+}

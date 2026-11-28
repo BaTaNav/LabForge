@@ -1,0 +1,5 @@
+{
+  "name": "invalid-missing-machines",
+  "displayName": "Geen machines",
+  "network": { "type": "Internal" }
+}

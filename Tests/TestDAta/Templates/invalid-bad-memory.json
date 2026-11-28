@@ -1,0 +1,6 @@
+{
+  "name": "invalid-bad-memory",
+  "displayName": "Te weinig RAM",
+  "network": { "type": "Internal" },
+  "machines": [ { "name": "kali", "cpu": 2, "memoryMB": 100, "image": "kali-base.vhdx" } ]
+}

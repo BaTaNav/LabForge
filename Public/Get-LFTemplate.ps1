@@ -17,7 +17,7 @@ function Get-LFTemplate {
     .EXAMPLE
         Get-LFTemplate -Name ethical-hacking
     #>
-    
+
     [CmdletBinding(DefaultParameterSetName = 'ByName')]
     [OutputType([pscustomobject])]
     param(
@@ -33,6 +33,17 @@ function Get-LFTemplate {
         [ValidateScript({ Test-Path -Path $_ -PathType Container })]
         [string]$TemplateRoot = (Join-Path $script:LFModuleRoot 'Templates')
     )
+    if ($PSCmdlet.ParameterSetName -eq 'ByPath') {
+        $files = @(Get-Item -Path $Path)
+    }
+    else {
+        $filter = if ($Name) { "$Name.json" } else { '*.json' }
+        $files = @(Get-ChildItem -Path $TemplateRoot -Filter $filter -File)
+
+        if ($Name -and $files.Count -eq 0) {
+            throw "Template '$Name' niet gevonden in '$TemplateRoot'."
+        }
+    }
 
 
 

@@ -8,13 +8,12 @@ sessions/
 *.manifest.json
 
 # Secrets & lokale config
-Config/*.config.psd1
-!Config/*.config.example.psd1
 *.secret*
 *.key
 *.pfx
 *.cred.xml
 .env
+Config/labforge.config.json
 
 # Testoutput
 TestResults/

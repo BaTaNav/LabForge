@@ -1,0 +1,24 @@
+{
+  "$schema": "../Schemas/labforge.config.schema.json",
+  "Hosts": [
+    {
+      "Name": "TheMainFramer",
+      "ComputerName": "localhost",
+      "Provider": "HyperV",
+      "ImageRoot": "C:\\LabForge\\Base",
+      "SessionRoot": "C:\\LabForge\\Sessions"
+    }
+  ],
+  "Paths": {
+    "Templates": "Templates",
+    "Logs": "logs"
+  },
+  "Ports": {
+    "Start": 40000,
+    "End": 40999
+  },
+  "ThrottleLimit": 5,
+  "PasswordLength": 14,
+  "SecretVault": "LabForge",
+  "LogLevel": "Info"
+}

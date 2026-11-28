@@ -11,7 +11,7 @@ function Get-LFTemplate {
     .PARAMETER Path
         Rechtstreeks pad naar een templatebestand.
     .PARAMETER TemplateRoot
-        Map met templates. Standaard Templates/ in de modulemap.
+        Map met templates. Standaard Paths.Templates uit de config.
     .EXAMPLE
         Get-LFTemplate
     .EXAMPLE
@@ -31,12 +31,16 @@ function Get-LFTemplate {
 
         [Parameter(ParameterSetName = 'ByName')]
         [ValidateScript({ Test-Path -Path $_ -PathType Container })]
-        [string]$TemplateRoot = (Join-Path $script:LFModuleRoot 'Templates')
+        [string]$TemplateRoot
     )
     if ($PSCmdlet.ParameterSetName -eq 'ByPath') {
         $files = @(Get-Item -Path $Path)
     }
     else {
+        
+        if (-not $TemplateRoot) {
+            $TemplateRoot = (Get-LFConfig).Paths.Templates
+        }
         $filter = if ($Name) { "$Name.json" } else { '*.json' }
         $files = @(Get-ChildItem -Path $TemplateRoot -Filter $filter -File)
 

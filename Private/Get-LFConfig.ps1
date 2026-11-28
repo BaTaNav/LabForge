@@ -13,6 +13,10 @@ function Get-LFConfig {
         [ValidateScript({ Test-Path -Path $_ -PathType Leaf })]
         [string]$Path = (Join-Path $script:LFModuleRoot 'Config/labforge.config.json')
     )
+    
+    if (-not (Test-Path -Path $Path -PathType Leaf)) {
+        throw "Configuratie '$Path' niet gevonden. Kopieer Config/labforge.config.example.json naar Config/labforge.config.json en vul aan."
+    }
 
     $schemaFile = Join-Path $script:LFModuleRoot 'Schemas/labforge.config.schema.json'
     $raw = Get-Content -Path $Path -Raw -ErrorAction Stop

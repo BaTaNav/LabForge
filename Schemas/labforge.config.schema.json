@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LabForge configuratie",
+  "type": "object",
+  "required": ["Hosts", "Paths", "Ports", "ThrottleLimit", "PasswordLength", "SecretVault"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "Hosts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["Name", "ComputerName", "Provider", "ImageRoot", "SessionRoot"],
+        "additionalProperties": false,
+        "properties": {
+          "Name":         { "type": "string", "pattern": "^[A-Za-z0-9-]{1,30}$" },
+          "ComputerName": { "type": "string", "minLength": 1 },
+          "Provider":     { "type": "string", "pattern": "^[A-Za-z0-9]+$" },
+          "SecretName":   { "type": "string", "minLength": 1 },
+          "ImageRoot":    { "type": "string", "minLength": 1 },
+          "SessionRoot":  { "type": "string", "minLength": 1 }
+        }
+      }
+    }

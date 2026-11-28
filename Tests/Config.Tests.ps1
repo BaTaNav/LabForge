@@ -14,15 +14,25 @@ BeforeAll {
 }
 
 Describe 'Get-LFConfig' {
-    It 'leest de standaardconfig zonder fouten' {
-        InModuleScope LabForge { { Get-LFConfig } | Should -Not -Throw }
+        It 'leest het voorbeeldconfig zonder fouten' {
+        InModuleScope LabForge -Parameters @{ P = $ConfigPath } {
+            param($P)
+            { Get-LFConfig -Path $P } | Should -Not -Throw
+        }
     }
 
     It 'maakt relatieve paden absoluut' {
-        InModuleScope LabForge {
-            $config = Get-LFConfig
+        InModuleScope LabForge -Parameters @{ P = $ConfigPath } {
+            param($P)
+            $config = Get-LFConfig -Path $P
             [System.IO.Path]::IsPathRooted($config.Paths.Templates) | Should -BeTrue
             [System.IO.Path]::IsPathRooted($config.Paths.Logs)      | Should -BeTrue
+        }
+    }
+
+    It 'geeft een duidelijke fout als de config ontbreekt' {
+        InModuleScope LabForge {
+            { Get-LFConfig -Path 'C:\bestaat\niet.json' } | Should -Throw '*niet gevonden*'
         }
     }
 

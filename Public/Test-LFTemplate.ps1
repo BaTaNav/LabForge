@@ -28,7 +28,23 @@ function Test-LFTemplate {
         $schemaFile = Join-Path $script:LFModuleRoot 'Schemas/labtemplate.schema.json'
     }
 
-    
+    process {
+        $fullPath = (Resolve-Path -Path $Path).Path
+        $problems = [System.Collections.Generic.List[string]]::new()
+        $templateName = $null
+
+        $raw = Get-Content -Path $fullPath -Raw -ErrorAction Stop
+        $schemaErrors = $null
+        $schemaOk = Test-Json -Json $raw -SchemaFile $schemaFile -ErrorVariable schemaErrors -ErrorAction SilentlyContinue
+
+        if (-not $schemaOk) {
+            foreach ($schemaError in $schemaErrors) {
+                $problems.Add($schemaError.Exception.Message)
+            }
+        }
+
+        
+    }    
 
 
 

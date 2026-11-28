@@ -1,5 +1,6 @@
 #Requires -Version 7.2
 Set-StrictMode -Version Latest
+$script:LFModuleRoot = $PSScriptRoot
 
 # Volgorde: Private -> Providers -> Public (Public mag Private/Providers gebruiken)
 $folders = @('Private', 'Providers', 'Public')

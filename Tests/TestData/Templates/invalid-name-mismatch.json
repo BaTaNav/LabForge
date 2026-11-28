@@ -1,0 +1,6 @@
+{
+  "name": "iets-anders",
+  "displayName": "Naam verschilt van bestandsnaam",
+  "network": { "type": "Internal" },
+  "machines": [ { "name": "kali", "cpu": 2, "memoryMB": 2048, "image": "kali-base.vhdx" } ]
+}

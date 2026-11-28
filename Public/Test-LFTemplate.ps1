@@ -57,7 +57,9 @@ function Test-LFTemplate {
             }
 
             foreach ($machine in $template.machines) {
-                $duplicatePorts = $machine.ports |
+                # ports is optioneel: onder StrictMode eerst checken of de property bestaat
+                $ports = if ($machine.PSObject.Properties['ports']) { $machine.ports } else { @() }
+                $duplicatePorts = $ports |
                     Group-Object -Property { "$($_.internalPort)/$($_.protocol)" } |
                     Where-Object Count -gt 1
                 foreach ($duplicate in $duplicatePorts) {

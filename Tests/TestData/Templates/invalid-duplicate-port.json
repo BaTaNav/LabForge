@@ -1,0 +1,12 @@
+{
+  "name": "invalid-duplicate-port",
+  "displayName": "Dubbele poort",
+  "network": { "type": "Internal" },
+  "machines": [
+    { "name": "kali", "cpu": 2, "memoryMB": 2048, "image": "kali-base.vhdx",
+      "ports": [
+        { "name": "ssh",  "internalPort": 22, "protocol": "TCP" },
+        { "name": "ssh2", "internalPort": 22, "protocol": "TCP" }
+      ] }
+  ]
+}

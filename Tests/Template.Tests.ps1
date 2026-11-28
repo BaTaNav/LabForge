@@ -2,6 +2,7 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..' 'LabForge.psd1') -Force
     $script:ValidPath   = Join-Path $PSScriptRoot '..' 'Templates' 'ethical-hacking.json'
     $script:InvalidRoot = Join-Path $PSScriptRoot 'TestData' 'Templates'
+    $script:TemplateRoot = Join-Path $PSScriptRoot '..' 'Templates'
 }
 
 Describe 'Test-LFTemplate' {
@@ -44,14 +45,14 @@ Describe 'Test-LFTemplate' {
 
 Describe 'Get-LFTemplate' {
     It 'leest een template op naam en voegt Path toe' {
-        $template = Get-LFTemplate -Name 'ethical-hacking'
+        $template = Get-LFTemplate -Name 'ethical-hacking' -TemplateRoot $TemplateRoot
         $template.name           | Should -Be 'ethical-hacking'
         $template.machines.Count | Should -Be 2
         $template.Path           | Should -Exist
     }
 
     It 'geeft een fout als de naam niet bestaat' {
-        { Get-LFTemplate -Name 'bestaat-niet' } | Should -Throw '*niet gevonden*'
+        { Get-LFTemplate -Name 'bestaat-niet' -TemplateRoot $TemplateRoot } | Should -Throw '*niet gevonden*'
     }
 
     It 'geeft een fout bij een ongeldige template via -Path' {

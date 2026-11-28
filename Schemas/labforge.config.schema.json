@@ -31,4 +31,13 @@
         "Templates": { "type": "string", "minLength": 1 },
         "Logs":      { "type": "string", "minLength": 1 }
       }
+    },
+    "Ports": {
+      "type": "object",
+      "required": ["Start", "End"],
+      "additionalProperties": false,
+      "properties": {
+        "Start": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "End":   { "type": "integer", "minimum": 1024, "maximum": 65535 }
+      }
     }

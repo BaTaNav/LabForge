@@ -1,6 +1,6 @@
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..' 'LabForge.psd1') -Force
-    $script:ConfigPath = Join-Path $PSScriptRoot '..' 'Config' 'labforge.config.json'
+    $script:ConfigPath = Join-Path $PSScriptRoot '..' 'Config' 'labforge.config.example.json'
 
     # Hulpfunctie: kopie van de echte config aanpassen en wegschrijven in TestDrive
     function New-TestConfig {

@@ -66,8 +66,16 @@ function Test-LFTemplate {
             }
         }
 
-    }    
 
 
+
+        [pscustomobject]@{
+            Path    = $fullPath
+            Name    = $templateName
+            IsValid = ($problems.Count -eq 0)
+            Errors  = $problems.ToArray()
+        }
+    }
+        
 
 }

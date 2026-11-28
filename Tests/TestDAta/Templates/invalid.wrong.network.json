@@ -1,0 +1,6 @@
+{
+  "name": "invalid-wrong-network",
+  "displayName": "External netwerk is niet toegelaten",
+  "network": { "type": "External" },
+  "machines": [ { "name": "kali", "cpu": 2, "memoryMB": 2048, "image": "kali-base.vhdx" } ]
+}

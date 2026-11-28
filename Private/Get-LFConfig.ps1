@@ -10,7 +10,6 @@ function Get-LFConfig {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [ValidateScript({ Test-Path -Path $_ -PathType Leaf })]
         [string]$Path = (Join-Path $script:LFModuleRoot 'Config/labforge.config.json')
     )
     

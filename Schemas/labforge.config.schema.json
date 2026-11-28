@@ -22,4 +22,13 @@
           "SessionRoot":  { "type": "string", "minLength": 1 }
         }
       }
+    },
+    "Paths": {
+      "type": "object",
+      "required": ["Templates", "Logs"],
+      "additionalProperties": false,
+      "properties": {
+        "Templates": { "type": "string", "minLength": 1 },
+        "Logs":      { "type": "string", "minLength": 1 }
+      }
     }

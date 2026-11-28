@@ -45,6 +45,24 @@ function Get-LFTemplate {
         }
     }
 
+    # Eén specifieke template gevraagd? Dan is ongeldig een fout, anders een warning.
+    $single = ($PSCmdlet.ParameterSetName -eq 'ByPath') -or $Name
+
+    foreach ($file in $files) {
+        $result = Test-LFTemplate -Path $file.FullName
+
+        if (-not $result.IsValid) {
+            $message = "Template '$($file.Name)' is ongeldig:$([Environment]::NewLine) - " +
+                ($result.Errors -join "$([Environment]::NewLine) - ")
+            if ($single) { throw $message }
+            Write-Warning $message
+            continue
+        }
+
+        $template = Get-Content -Path $file.FullName -Raw | ConvertFrom-Json
+        $template | Add-Member -NotePropertyName Path -NotePropertyValue $file.FullName -PassThru
+    }
+
 
 
 

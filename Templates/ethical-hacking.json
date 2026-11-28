@@ -1,0 +1,27 @@
+{
+  "$schema": "../Schemas/labtemplate.schema.json",
+  "name": "ethical-hacking",
+  "displayName": "Ethical Hacking - basislabo",
+  "description": "Aanvalsmachine en doelwit in een geisoleerd netwerk per student.",
+  "provider": "HyperV",
+  "network": { "type": "Internal" },
+  "machines": [
+    {
+      "name": "kali",
+      "cpu": 2,
+      "memoryMB": 4096,
+      "image": "kali-base.vhdx",
+      "ports": [
+        { "name": "ssh", "internalPort": 22,   "protocol": "TCP" },
+        { "name": "rdp", "internalPort": 3389, "protocol": "TCP" }
+      ]
+    },
+    {
+      "name": "target",
+      "cpu": 1,
+      "memoryMB": 2048,
+      "image": "target-base.vhdx",
+      "ports": []
+    }
+  ]
+}

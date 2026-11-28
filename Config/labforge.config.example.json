@@ -19,5 +19,6 @@
   },
   "ThrottleLimit": 5,
   "PasswordLength": 14,
-  "SecretVault": "LabForge"
+  "SecretVault": "LabForge",
+  "LogLevel": "Info"
 }

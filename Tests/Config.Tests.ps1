@@ -79,6 +79,10 @@ Describe 'Get-LFConfig' {
 
 Describe 'Get-LFTemplate gebruikt de config' {
     It 'vindt templates zonder -TemplateRoot (via Paths.Templates)' {
-        (Get-LFTemplate -Name 'ethical-hacking').name | Should -Be 'ethical-hacking'
+        InModuleScope LabForge {
+            Mock Get-LFConfig { [pscustomobject]@{ Paths = [pscustomobject]@{ Templates = (Join-Path $script:LFModuleRoot 'Templates') } } }
+            (Get-LFTemplate -Name 'ethical-hacking').name | Should -Be 'ethical-hacking'
+            Should -Invoke Get-LFConfig -Times 1
+        }
     }
 }

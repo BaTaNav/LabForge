@@ -17,9 +17,24 @@ function Get-LFTemplate {
     .EXAMPLE
         Get-LFTemplate -Name ethical-hacking
     #>
-
-
-
-
     
+    [CmdletBinding(DefaultParameterSetName = 'ByName')]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(ParameterSetName = 'ByName', Position = 0)]
+        [ValidatePattern('^[a-z0-9-]{1,30}$')]
+        [string]$Name,
+
+        [Parameter(Mandatory, ParameterSetName = 'ByPath')]
+        [ValidateScript({ Test-Path -Path $_ -PathType Leaf })]
+        [string]$Path,
+
+        [Parameter(ParameterSetName = 'ByName')]
+        [ValidateScript({ Test-Path -Path $_ -PathType Container })]
+        [string]$TemplateRoot = (Join-Path $script:LFModuleRoot 'Templates')
+    )
+
+
+
+
 }

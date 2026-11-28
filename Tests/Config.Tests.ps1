@@ -12,3 +12,63 @@ BeforeAll {
         $path
     }
 }
+
+Describe 'Get-LFConfig' {
+    It 'leest de standaardconfig zonder fouten' {
+        InModuleScope LabForge { { Get-LFConfig } | Should -Not -Throw }
+    }
+
+    It 'maakt relatieve paden absoluut' {
+        InModuleScope LabForge {
+            $config = Get-LFConfig
+            [System.IO.Path]::IsPathRooted($config.Paths.Templates) | Should -BeTrue
+            [System.IO.Path]::IsPathRooted($config.Paths.Logs)      | Should -BeTrue
+        }
+    }
+
+    It 'weigert Ports.End <= Ports.Start' {
+        $path = New-TestConfig -Name 'bad-ports' -Change { param($c) $c.Ports.End = $c.Ports.Start }
+        InModuleScope LabForge -Parameters @{ P = $path } {
+            param($P)
+            { Get-LFConfig -Path $P } | Should -Throw '*Ports.End*'
+        }
+    }
+
+    It 'weigert een config zonder verplicht veld' {
+        $path = New-TestConfig -Name 'missing-field' -Change { param($c) $c.PSObject.Properties.Remove('ThrottleLimit') }
+        InModuleScope LabForge -Parameters @{ P = $path } {
+            param($P)
+            { Get-LFConfig -Path $P } | Should -Throw '*ThrottleLimit*'
+        }
+    }
+
+    It 'weigert een onbekend veld (tikfout)' {
+        $path = New-TestConfig -Name 'unknown-field' -Change { param($c) $c | Add-Member -NotePropertyName 'Throttlelimit2' -NotePropertyValue 5 }
+        InModuleScope LabForge -Parameters @{ P = $path } {
+            param($P)
+            { Get-LFConfig -Path $P } | Should -Throw '*ongeldig*'
+        }
+    }
+
+    It 'weigert dubbele hostnamen' {
+        $path = New-TestConfig -Name 'duplicate-host' -Change { param($c) $c.Hosts = @($c.Hosts[0], $c.Hosts[0]) }
+        InModuleScope LabForge -Parameters @{ P = $path } {
+            param($P)
+            { Get-LFConfig -Path $P } | Should -Throw '*dubbele hostnaam*'
+        }
+    }
+
+    It 'weigert een wachtwoordlengte onder 12' {
+        $path = New-TestConfig -Name 'short-password' -Change { param($c) $c.PasswordLength = 8 }
+        InModuleScope LabForge -Parameters @{ P = $path } {
+            param($P)
+            { Get-LFConfig -Path $P } | Should -Throw '*PasswordLength*'
+        }
+    }
+}
+
+Describe 'Get-LFTemplate gebruikt de config' {
+    It 'vindt templates zonder -TemplateRoot (via Paths.Templates)' {
+        (Get-LFTemplate -Name 'ethical-hacking').name | Should -Be 'ethical-hacking'
+    }
+}

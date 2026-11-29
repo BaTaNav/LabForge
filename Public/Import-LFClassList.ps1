@@ -40,3 +40,27 @@ function Import-LFClassList {
         [ValidatePattern('^[a-z]{1,10}$')]
         [string]$Prefix = 'student'
     )
+    
+    # Enkel tekens die veilig zijn in Hyper-V-namen, bestandsnamen en Notes-markering
+    $idPattern = '^[A-Za-z0-9-]{1,20}$'
+
+    if ($PSCmdlet.ParameterSetName -eq 'FromCount') {
+        $width = [Math]::Max(2, "$Count".Length)   # 25 -> student01, 150 -> student001
+        foreach ($number in 1..$Count) {
+            $id = $Prefix + "$number".PadLeft($width, '0')
+            [pscustomobject]@{ StudentId = $id; DisplayName = $id }
+        }
+        return
+    }
+
+    $rows = @(Import-Csv -Path $Path -Delimiter $Delimiter)
+    if ($rows.Count -eq 0) {
+        throw "Klaslijst '$Path' bevat geen rijen."
+    }
+
+    $columns = $rows[0].PSObject.Properties.Name
+    foreach ($column in 'StudentId', 'Name') {
+        if ($column -notin $columns) {
+            throw "Klaslijst '$Path': kolom '$column' ontbreekt (gevonden: $($columns -join ', ')). Tip: CSV uit Excel? Gebruik -Delimiter ';'."
+        }
+    }

@@ -46,3 +46,22 @@ Describe 'Import-LFClassList' {
             $warnings.Count | Should -Be 1
         }
     }
+
+    Context 'Aantal' {
+        It 'genereert student01..student03' {
+            $students = Import-LFClassList -Count 3
+            $students.StudentId | Should -Be @('student01', 'student02', 'student03')
+        }
+
+        It 'gebruikt 3 cijfers vanaf 100 studenten' {
+            $students = Import-LFClassList -Count 150
+            $students[0].StudentId  | Should -Be 'student001'
+            $students[-1].StudentId | Should -Be 'student150'
+        }
+
+        It 'weigert 0 en meer dan 1000 (ValidateRange)' {
+            { Import-LFClassList -Count 0 }    | Should -Throw
+            { Import-LFClassList -Count 1001 } | Should -Throw
+        }
+    }
+}

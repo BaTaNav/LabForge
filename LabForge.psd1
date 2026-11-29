@@ -9,7 +9,7 @@
 
     # Wordt automatisch aangevuld door LabForge.psm1 (Export-ModuleMember),
     # maar hier expliciet houden voor snelle discovery.
-    FunctionsToExport    = @('Get-LFVersion', 'Get-LFTemplate', 'Test-LFTemplate')
+    FunctionsToExport    = @('Get-LFVersion', 'Get-LFTemplate', 'Test-LFTemplate', 'Import-LFClassList')
     CmdletsToExport      = @()
     VariablesToExport    = @()
     AliasesToExport      = @()

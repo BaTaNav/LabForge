@@ -20,4 +20,23 @@ function Import-LFClassList {
     .EXAMPLE
         Import-LFClassList -Count 25
     #>
-        
+
+    [CmdletBinding(DefaultParameterSetName = 'FromCsv')]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory, ParameterSetName = 'FromCsv', Position = 0)]
+        [ValidateScript({ Test-Path -Path $_ -PathType Leaf })]
+        [string]$Path,
+
+        [Parameter(ParameterSetName = 'FromCsv')]
+        [ValidateSet(',', ';')]
+        [string]$Delimiter = ',',
+
+        [Parameter(Mandatory, ParameterSetName = 'FromCount')]
+        [ValidateRange(1, 1000)]
+        [int]$Count,
+
+        [Parameter(ParameterSetName = 'FromCount')]
+        [ValidatePattern('^[a-z]{1,10}$')]
+        [string]$Prefix = 'student'
+    )

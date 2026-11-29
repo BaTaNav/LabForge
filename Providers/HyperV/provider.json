@@ -1,0 +1,10 @@
+{
+  "name": "HyperV",
+  "description": "Microsoft Hyper-V via de Hyper-V PowerShell-module.",
+  "commands": {
+    "Test":   "Test-LFHyperVHost",
+    "New":    "New-LFHyperVStudentLab",
+    "Get":    "Get-LFHyperVLab",
+    "Remove": "Remove-LFHyperVLab"
+  }
+}

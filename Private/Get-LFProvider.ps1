@@ -13,3 +13,13 @@ function Get-LFProvider {
     .EXAMPLE
         $provider = Get-LFProvider -Name HyperV
     #>
+    
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidatePattern('^[A-Za-z0-9]+$')]
+        [string]$Name,
+
+        [string]$ProviderRoot = (Join-Path $script:LFModuleRoot 'Providers')
+    )

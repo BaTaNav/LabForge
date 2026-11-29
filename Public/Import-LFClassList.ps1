@@ -64,3 +64,45 @@ function Import-LFClassList {
             throw "Klaslijst '$Path': kolom '$column' ontbreekt (gevonden: $($columns -join ', ')). Tip: CSV uit Excel? Gebruik -Delimiter ';'."
         }
     }
+
+    $problems = [System.Collections.Generic.List[string]]::new()
+    $students = [System.Collections.Generic.List[object]]::new()
+    $seenIds  = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $rowNumber = 0
+
+    foreach ($row in $rows) {
+        $rowNumber++
+        $id   = "$($row.StudentId)".Trim()
+        $name = "$($row.Name)".Trim()
+
+        if (-not $id -and -not $name) {
+            Write-Warning "Klaslijst: datarij $rowNumber is leeg en wordt overgeslagen."
+            continue
+        }
+        if ($id -notmatch $idPattern) {
+            $problems.Add("Datarij ${rowNumber}: StudentId '$id' is ongeldig (enkel A-Z, a-z, 0-9 en '-', max. 20 tekens).")
+            continue
+        }
+        if (-not $seenIds.Add($id)) {
+            $problems.Add("Datarij ${rowNumber}: StudentId '$id' komt dubbel voor.")
+            continue
+        }
+
+        $displayName = if ($name) { $name } else { $id }
+        $students.Add([pscustomobject]@{ StudentId = $id; DisplayName = $displayName })
+    }
+
+    if ($problems.Count -gt 0) {
+        throw "Klaslijst '$Path' is ongeldig:$([Environment]::NewLine) - " + ($problems -join "$([Environment]::NewLine) - ")
+    }
+    if ($students.Count -eq 0) {
+        throw "Klaslijst '$Path' bevat geen studenten."
+    }
+
+    $duplicateNames = @($students | Group-Object -Property DisplayName | Where-Object Count -gt 1)
+    foreach ($duplicate in $duplicateNames) {
+        Write-Warning "Klaslijst: naam '$($duplicate.Name)' komt $($duplicate.Count) keer voor (andere StudentId, dus toegelaten)."
+    }
+
+    $students
+}

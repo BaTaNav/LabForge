@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LabForge provider-manifest",
+  "type": "object",
+  "required": ["name", "commands"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9]+$" },
+    "description": { "type": "string" },
+    "commands": {
+      "type": "object",
+      "required": ["Test", "New", "Get", "Remove"],
+      "additionalProperties": false,
+      "properties": {
+        "Test":   { "type": "string", "pattern": "^[A-Za-z]+-LF[A-Za-z0-9]+$" },
+        "New":    { "type": "string", "pattern": "^[A-Za-z]+-LF[A-Za-z0-9]+$" },
+        "Get":    { "type": "string", "pattern": "^[A-Za-z]+-LF[A-Za-z0-9]+$" },
+        "Remove": { "type": "string", "pattern": "^[A-Za-z]+-LF[A-Za-z0-9]+$" }
+      }
+    }
+  }
+}

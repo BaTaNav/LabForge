@@ -16,6 +16,47 @@ PowerShell-module om identieke labomgevingen per student te deployen op Hyper-V,
 | `Tests/` | Pester-tests |
 | `docs/` | Documentatie |
 
+## Host-credentials instellen (eenmalig per host)
+
+LabForge bewaart de admin-credentials van een Hyper-V-host nooit in code of config, maar in een SecretManagement-vault.
+
+### 1. Modules installeren en vault aanmaken
+
+```powershell
+Install-Module Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser
+Register-SecretVault -Name LabForge -ModuleName Microsoft.PowerShell.SecretStore
+```
+
+Bij het eerste gebruik vraagt SecretStore om een wachtwoord voor de vault te kiezen.
+
+### 2. Credential van de host opslaan
+
+```powershell
+Import-Module .\LabForge.psd1 -Force
+Set-LFHostCredential -HostName <hostnaam> -Credential (Get-Credential -UserName '<hostnaam>\Administrator')
+```
+
+`<hostnaam>` moet exact overeenkomen met de hostnaam in de config.
+
+### 3. TrustedHosts instellen (enkel als je pc niet in een domein zit)
+
+In PowerShell **als administrator**:
+
+```powershell
+Set-Item WSMan:\localhost\Client\TrustedHosts -Value '<hostnaam>' -Concatenate -Force
+```
+
+Op de Hyper-V-host moet remoting aan staan (`Enable-PSRemoting -Force`).
+
+### 4. Controleren
+
+```powershell
+$cred = & (Get-Module LabForge) { Get-LFHostCredential -HostName <hostnaam> }
+Invoke-Command -ComputerName <hostnaam> -Credential $cred -ScriptBlock { hostname }
+```
+
+Dit moet de naam van de host teruggeven.
+
 ## Gebruik
 
 ```powershell
@@ -27,4 +68,5 @@ Invoke-Pester .\Tests
 ## Workflow
 
 - `main` is beschermd: enkel via pull request.
-- Werk op `feature/<naam>`, merge via PR.
+- Code: werk op `feature/<naam>`, merge via PR.
+- Documentatie: werk op `docs/<naam>`, merge via PR.

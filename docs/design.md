@@ -172,3 +172,59 @@ Test: zelfde knop in beide GUI's → roept `Get-LFVersion` aan + 5 s wachten (si
 **Waarom:** voor nagenoeg dezelfde hoeveelheid code een duidelijk mooiere interface, bruikbaar via de browser, en de GUI blijft reageren tijdens trage acties. Bij WinForms zou een uitrol van meerdere minuten het venster volledig laten bevriezen, tenzij je extra code schrijft met runspaces/jobs.
 
 **Aandachtspunt:** scriptblocks in Pode.Web draaien in aparte runspaces → module moet via `Import-PodeModule` geladen worden; variabelen/credentials niet zomaar beschikbaar.
+
+---
+
+## 2026-12-01 — Poorttoewijzing, wachtwoorden & host-credentials
+
+### Poorttoewijzing (`Get-LFPortAssignment`)
+| Getest (Pester) | Resultaat |
+|---|---|
+| 30 studenten in bereik 50000–50100 | Elke student een unieke poort, allemaal binnen bereik |
+| 3 poorten per student | 30 unieke poorten, 3 per student |
+| Uitgesloten poorten (`-ExcludePort`) | Worden overgeslagen |
+| Bereik te klein / einde vóór begin / dubbele student-id | Duidelijke foutmelding |
+
+**Weerhouden:** poorten in volgorde uitdelen binnen het bereik uit de config; poorten die al in gebruik zijn kunnen via `-ExcludePort` uitgesloten worden.
+**Waarom:** eenvoudig, voorspelbaar en makkelijk te testen. Dubbele student-id's worden hoofdletterongevoelig geweigerd, net als VM-namen in Hyper-V.
+
+### Wachtwoordgenerator (`New-LFPassword`)
+| Overwogen | Cryptografisch veilig |
+|---|---|
+| `Get-Random` | Nee (pseudo-random, niet bedoeld voor wachtwoorden) |
+| `System.Security.Cryptography.RandomNumberGenerator` | Ja (CSPRNG uit .NET) |
+
+| Getest (Pester) | Resultaat |
+|---|---|
+| Lengte 16 (standaard), 12, 32, 128 | Correct |
+| Lengte < 12 | Geweigerd |
+| Elke tekenklasse aanwezig (50 wachtwoorden) | Ja |
+| Verwarrende/problematische tekens (`0 O 1 l I " ' , < > & $`) | Komen niet voor |
+| 100 wachtwoorden genereren | Allemaal verschillend |
+
+**Weerhouden:** `RandomNumberGenerator.GetInt32()`, minstens 1 hoofdletter, kleine letter, cijfer en symbool, daarna geschud (Fisher-Yates).
+**Waarom:** veilig voor wachtwoorden van studentomgevingen en voldoet aan de Windows-complexiteitsregels. Verwarrende tekens weggelaten omdat het wachtwoord op een toegangsfiche komt; tekens die CSV/HTML/XML kunnen breken weggelaten.
+
+### Host-credentials via SecretManagement
+| Overwogen | Opmerking |
+|---|---|
+| Credentials in config of code | Komen vroeg of laat in Git terecht |
+| `Export-Clixml` | Enkel Windows, gekoppeld aan één gebruiker, zelf bestand beheren |
+| SecretManagement + SecretStore | Officiële Microsoft-module, vaste interface (`Get-Secret`/`Set-Secret`), vault later vervangbaar |
+
+| Getest | Resultaat |
+|---|---|
+| `Set-LFHostCredential -HostName LF-HV01` | Credential opgeslagen in vault `LabForge` als `LabForge-Host-LF-HV01` |
+| Ophalen met `Get-LFHostCredential` | PSCredential teruggegeven |
+| `Invoke-Command -ComputerName LF-HV01` met die credential | Eerst geweigerd door WinRM; na toevoegen van `LF-HV01` aan `TrustedHosts` → geeft `LF-HV01` terug |
+
+**Weerhouden:** SecretManagement met SecretStore-vault, secretnaam `LabForge-Host-<hostnaam>`.
+**Waarom:** geen credentials in code of Git, en LabForge vindt de credential terug op basis van de hostnaam uit de config.
+
+**Problemen onderweg:**
+- `TrustedHosts` bevatte enkel het Tailscale-IP → verbinding op hostnaam geweigerd. Hostnaam moet apart toegevoegd worden (als administrator).
+- Gebruikersnaam opslaan als `LF-HV01\Administrator` i.p.v. enkel `Administrator`, zodat duidelijk is welk account bedoeld wordt.
+
+**Bronnen:**
+- https://learn.microsoft.com/dotnet/api/system.security.cryptography.randomnumbergenerator.getint32
+- https://learn.microsoft.com/powershell/utility-modules/secretmanagement/overview

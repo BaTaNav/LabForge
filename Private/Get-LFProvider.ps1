@@ -26,7 +26,7 @@ function Get-LFProvider {
 
     # Contract: verplichte parameters per operatie
     $contract = @{
-        Test   = 'HostConfig', 'Template', 'StudentCount', 'Credential'
+        Test   = 'HostConfig', 'Template', 'StudentCount', 'Credential', 'Ports'
         New    = 'HostConfig', 'SessionId', 'Student', 'Template', 'Ports', 'Password', 'Credential'
         Get    = 'HostConfig', 'SessionId', 'Credential'
         Remove = 'HostConfig', 'SessionId', 'Credential'

@@ -1,0 +1,19 @@
+{
+  "$schema": "../Schemas/labtemplate.schema.json",
+  "name": "alpine-test",
+  "displayName": "Alpine - testlabo",
+  "description": "Lichte template met een Alpine-VM om LabForge te testen op een kleine host.",
+  "provider": "HyperV",
+  "network": { "type": "Internal" },
+  "machines": [
+    {
+      "name": "alpine",
+      "cpu": 1,
+      "memoryMB": 512,
+      "image": "alpine-base.vhdx",
+      "ports": [
+        { "name": "ssh", "internalPort": 22, "protocol": "TCP" }
+      ]
+    }
+  ]
+}

@@ -8,7 +8,7 @@ function New-LFHyperVStudentLab {
            VM 'LF-<sessie>-<student>-<machine>' met CPU/RAM uit de template, Notes-markering
            en vaste MAC (zodat DHCP het gereserveerde IP geeft).
         3. VM's starten en wachten tot ze draaien en hun IP rapporteren (via hvtools).
-        Het wachtwoord per student wordt in een volgende stap toegepast.
+        4. Wachtwoord van de student en nieuwe SSH-hostkeys zetten (Initialize-LFHyperVGuest).
     .PARAMETER HostConfig
         Hostobject uit de config.
     .PARAMETER SessionId
@@ -20,7 +20,7 @@ function New-LFHyperVStudentLab {
     .PARAMETER Ports
         Externe poorten van deze student (uit Get-LFPortAssignment).
     .PARAMETER Password
-        Wachtwoord voor de student (wordt in een volgende stap toegepast).
+        Wachtwoord voor de student.
     .PARAMETER Credential
         Credential voor de host.
     .PARAMETER TimeoutSeconds
@@ -80,14 +80,14 @@ function New-LFHyperVStudentLab {
     }
 
     # 3. VM's aanmaken, starten en wachten
-    $machines = Invoke-LFHostCommand -HostConfig $HostConfig -Credential $Credential -ArgumentList $plan -ScriptBlock {
+    $created = Invoke-LFHostCommand -HostConfig $HostConfig -Credential $Credential -ArgumentList $plan -ScriptBlock {
         param($Plan)
         $ErrorActionPreference = 'Stop'
 
         $studentDir = Join-Path $Plan.SessionRoot (Join-Path $Plan.SessionId $Plan.StudentId)
         New-Item -ItemType Directory -Path $studentDir -Force | Out-Null
 
-        $created = foreach ($m in $Plan.Machines) {
+        $vms = foreach ($m in $Plan.Machines) {
             # Hyper-V laat dubbele VM-namen toe: zelf controleren
             if (Get-VM -Name $m.VMName -ErrorAction SilentlyContinue) {
                 throw "VM '$($m.VMName)' bestaat al."
@@ -108,7 +108,7 @@ function New-LFHyperVStudentLab {
 
         # Wachten tot elke VM draait en het verwachte IP rapporteert (hvtools/KVP)
         $deadline = (Get-Date).AddSeconds($Plan.TimeoutSeconds)
-        foreach ($c in $created) {
+        foreach ($c in $vms) {
             do {
                 $vm = Get-VM -Id $c.VMId
                 $ips = @((Get-VMNetworkAdapter -VM $vm).IPAddresses)
@@ -126,14 +126,36 @@ function New-LFHyperVStudentLab {
             }
         }
     }
+    $created = @($created | Select-Object Name, VMName, VMId, IPAddress, State, IPReady)
 
-    $machines = @($machines | Select-Object Name, VMName, VMId, IPAddress, State, IPReady)
+    # 4. Wachtwoord en SSH-hostkeys, enkel voor VM's met een IP
+    $guest = @()
+    $withIp = @($created | Where-Object IPReady)
+    if ($withIp.Count -gt 0) {
+        $guest = @(Initialize-LFHyperVGuest -HostConfig $HostConfig -Machines $withIp -Password $Password -Credential $Credential)
+    }
+
+    $machines = foreach ($m in $created) {
+        $g = $guest | Where-Object Name -eq $m.Name
+        [pscustomobject]@{
+            Name       = $m.Name
+            VMName     = $m.VMName
+            VMId       = $m.VMId
+            IPAddress  = $m.IPAddress
+            State      = $m.State
+            IPReady    = $m.IPReady
+            GuestReady = [bool]($g -and $g.Success)
+            GuestError = if ($g) { $g.Error } else { 'VM rapporteerde geen IP' }
+        }
+    }
+    $machines = @($machines)
+
     [pscustomobject]@{
         SessionId    = $SessionId
         StudentId    = $studentId
         SwitchName   = $network.SwitchName
         Machines     = $machines
         PortMappings = $network.PortMappings
-        Status       = if (@($machines | Where-Object { -not $_.IPReady }).Count -eq 0) { 'OK' } else { 'Warning' }
+        Status       = if (@($machines | Where-Object { -not $_.GuestReady }).Count -eq 0) { 'OK' } else { 'Warning' }
     }
 }

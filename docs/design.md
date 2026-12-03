@@ -280,3 +280,53 @@ Een **mutex** op de host (`Global\LabForgeNetwork`) voorkomt dat parallel uitger
 **Bronnen:**
 - https://learn.microsoft.com/virtualization/hyper-v-on-windows/user-guide/setup-nat-network
 - https://techcommunity.microsoft.com/blog/virtualization/windows-nat-winnat----capabilities-and-limitations/382303
+
+---
+
+## 2026-12-03 — VM's aanmaken uit template
+
+### Ontwerp
+Per student (`New-LFHyperVStudentLab`):
+1. Netwerk via `New-LFHyperVStudentNetwork` (zie vorige sectie).
+2. Per machine een differencing disk in `<SessionRoot>\<sessie>\<student>\<machine>.vhdx` met de basis-image als parent.
+3. VM `LF-<sessie>-<student>-<machine>`: Gen 2, CPU/RAM uit de template (statisch geheugen), automatische checkpoints uit, Secure Boot uit, Notes `LabForge;session=<id>;student=<id>`, vaste MAC (→ gereserveerd IP via DHCP).
+4. Starten en wachten tot de VM `Running` is én het verwachte IP rapporteert (hvtools/KVP), met timeout.
+5. Wachtwoord van de student + nieuwe SSH-hostkeys (`Initialize-LFHyperVGuest`).
+
+Vóór aanmaak wordt gecontroleerd of de VM-naam al bestaat (Hyper-V laat dubbele namen toe).
+
+### Wachtwoord en hostkeys in de Linux-VM
+PowerShell Direct werkt enkel voor Windows-gasten; LabForge moet dus op een andere manier in de VM.
+
+| Optie | Voordeel | Nadeel |
+|---|---|---|
+| A. Beheer-SSH-sleutel: publieke sleutel in de basis-image, host logt in via het interne IP | Standaard-SSH, werkt voor elke Linux-image (ook Kali), makkelijk te debuggen | Private sleutel op de host moet beveiligd zijn; image heeft `authorized_keys` nodig |
+| B. KVP + opstartscript in de image | Geen netwerk nodig | Eigen script per image; wachtwoord leesbaar in KVP |
+
+**Weerhouden:** optie A.
+**Waarom:** standaardtools en uitlegbaar, zelfde redenering als bij het netwerk.
+
+**Uitwerking:**
+- Sleutel `C:\LabForge\Keys\labforge_ed25519` op de host; map enkel toegankelijk voor Administrators en SYSTEM (`icacls /inheritance:r`).
+- Wachtwoord gaat via stdin naar `chpasswd` (niet als argument, dus niet zichtbaar in de proceslijst). Windows voegt `\r` toe aan stdin → met `tr -d '\r'` verwijderd.
+- Hostkeys: `rm /etc/ssh/ssh_host_*` + `ssh-keygen -A`, sshd op de achtergrond herstarten (OpenRC of systemd), zodat de beheersessie netjes afsluit.
+- Wachtwoord blijft een SecureString tot op de host (versleuteld over remoting).
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| `New-LFHyperVStudentLab` sessie TEST2, template `alpine-test` | VM `LF-TEST2-student01-alpine` Running, IP 172.30.1.10, `ssh -p 40000` OK |
+| `New-LFHyperVStudentLab` sessie TEST3 met wachtwoord van `New-LFPassword` | Status OK, GuestReady True, inloggen met het nieuwe wachtwoord |
+| SSH-vingerafdruk TEST1 vs TEST3 (zelfde basis-image) | `SHA256:d9p4…` vs `SHA256:UeKc…` → hostkeys per VM vernieuwd |
+| Opruimen op basis van Notes | VM, schijven en netwerk verwijderd |
+| Pester: naamconventie, CPU/RAM/image, IP/MAC, Notes, enkel VM's met IP initialiseren, Warning bij fout, -WhatIf | Geslaagd |
+
+### Problemen onderweg
+- `Set-DhcpServerv4Binding` faalde soms: het gateway-IP op de nieuwe host-vNIC stond nog op *Tentative*. Opgelost door te wachten tot `AddressState` = `Preferred` en de binding enkele keren te proberen.
+- Remoting voegt `PSComputerName`/`RunspaceId` toe aan resultaten → met `Select-Object` weggefilterd.
+
+### Bekende beperkingen
+- Secure Boot staat uit en Generation 2 is vast; beide zouden later een templateveld kunnen worden.
+- Enkel Linux-gasten (SSH). Windows-images zouden PowerShell Direct nodig hebben.
+- Half aangemaakte resources bij een fout → kaart "Rollback van half aangemaakte resources".
+- Verschillende waarden staan nog als parameterstandaard (NAT-prefix, DNS, pad beheersleutel); verplaatsen naar de config vraagt een schema-aanpassing.

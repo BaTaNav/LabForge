@@ -140,13 +140,32 @@ function New-LFHyperVStudentNetwork {
             }
             $null = New-NetIPAddress -InterfaceAlias $alias -IPAddress $gateway -PrefixLength 24
 
+            # Wachten tot het gateway-IP actief is (niet meer 'Tentative'), anders kan DHCP er niet aan binden
+            $deadline = (Get-Date).AddSeconds(15)
+            while ((Get-NetIPAddress -InterfaceAlias $alias -IPAddress $gateway -ErrorAction SilentlyContinue).AddressState -ne 'Preferred') {
+                if ((Get-Date) -gt $deadline) { throw "Gateway-IP $gateway op '$alias' wordt niet actief." }
+                Start-Sleep -Milliseconds 500
+            }
+
             # 4. DHCP-scope met vaste reservatie per machine (MAC -> IP)
             Add-DhcpServerv4Scope -Name $Plan.SwitchName -Description $Plan.Notes `
                 -StartRange "$subnet.10" -EndRange "$subnet.250" -SubnetMask 255.255.255.0 -State Active
             $scopeCreated = $true
             Set-DhcpServerv4OptionValue -ScopeId $scopeId -Router $gateway
             if ($Plan.DnsServer) { Set-DhcpServerv4OptionValue -ScopeId $scopeId -DnsServer $Plan.DnsServer -Force }
-            Set-DhcpServerv4Binding -InterfaceAlias $alias -BindingState $true
+            # DHCP-binding: enkele pogingen, de DHCP-server ziet een nieuwe interface niet altijd meteen
+            $attempt = 0
+            while ($true) {
+                try {
+                    Set-DhcpServerv4Binding -InterfaceAlias $alias -BindingState $true
+                    break
+                }
+                catch {
+                    $attempt++
+                    if ($attempt -ge 5) { throw }
+                    Start-Sleep -Seconds 2
+                }
+            }
 
             $machineResult = foreach ($m in $Plan.Machines) {
                 $ip = "$subnet.$($m.HostOctet)"

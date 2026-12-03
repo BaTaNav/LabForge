@@ -1,6 +1,7 @@
 BeforeAll {
     . "$PSScriptRoot/../Private/Invoke-LFHostCommand.ps1"
     . "$PSScriptRoot/../Providers/HyperV/New-LFHyperVStudentNetwork.ps1"
+    . "$PSScriptRoot/../Providers/HyperV/Initialize-LFHyperVGuest.ps1"
     . "$PSScriptRoot/../Providers/HyperV/New-LFHyperVStudentLab.ps1"
 
     $hostConfig = [pscustomobject]@{
@@ -35,6 +36,11 @@ Describe 'New-LFHyperVStudentLab' {
                 [pscustomobject]@{ Name = $m.Name; VMName = $m.VMName; VMId = 'x'; IPAddress = $m.IPAddress; State = 'Running'; IPReady = $true }
             }
         }
+        Mock Initialize-LFHyperVGuest {
+            foreach ($m in $Machines) {
+                [pscustomobject]@{ Name = $m.Name; IPAddress = $m.IPAddress; Success = $true; Error = $null }
+            }
+        }
     }
 
     It 'maakt eerst het netwerk aan met de juiste student en poorten' {
@@ -66,14 +72,28 @@ Describe 'New-LFHyperVStudentLab' {
         $r = New-LFHyperVStudentLab -HostConfig $hostConfig -SessionId 'S1' -Student $student -Template $template -Ports 40000, 40001 -Password $password
         $r.Status | Should -Be 'OK'
         $r.Machines.Count | Should -Be 2
+        $r.Machines.GuestReady | Should -Not -Contain $false
     }
 
-    It 'geeft Status Warning als een VM geen IP rapporteert' {
+    It 'initialiseert enkel VMs met een IP' {
         Mock Invoke-LFHostCommand {
-            [pscustomobject]@{ Name = 'kali'; VMName = 'LF-S1-student01-kali'; VMId = 'x'; IPAddress = '172.30.1.10'; State = 'Running'; IPReady = $false }
+            [pscustomobject]@{ Name = 'kali';   VMName = 'LF-S1-student01-kali';   VMId = 'x'; IPAddress = '172.30.1.10'; State = 'Running'; IPReady = $true }
+            [pscustomobject]@{ Name = 'target'; VMName = 'LF-S1-student01-target'; VMId = 'y'; IPAddress = '172.30.1.11'; State = 'Running'; IPReady = $false }
+        }
+        $r = New-LFHyperVStudentLab -HostConfig $hostConfig -SessionId 'S1' -Student $student -Template $template -Ports 40000, 40001 -Password $password
+        Should -Invoke Initialize-LFHyperVGuest -Times 1 -Exactly -ParameterFilter { $Machines.Count -eq 1 -and $Machines[0].Name -eq 'kali' }
+        $r.Status | Should -Be 'Warning'
+    }
+
+    It 'geeft Status Warning als het wachtwoord niet gezet kon worden' {
+        Mock Initialize-LFHyperVGuest {
+            foreach ($m in $Machines) {
+                [pscustomobject]@{ Name = $m.Name; IPAddress = $m.IPAddress; Success = $false; Error = 'SSH niet bereikbaar' }
+            }
         }
         $r = New-LFHyperVStudentLab -HostConfig $hostConfig -SessionId 'S1' -Student $student -Template $template -Ports 40000, 40001 -Password $password
         $r.Status | Should -Be 'Warning'
+        $r.Machines[0].GuestError | Should -Be 'SSH niet bereikbaar'
     }
 
     It 'weigert een studentobject zonder StudentId' {

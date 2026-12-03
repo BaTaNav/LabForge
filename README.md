@@ -11,10 +11,22 @@ PowerShell-module om identieke labomgevingen per student te deployen op Hyper-V,
 | `Providers/HyperV/` | Hyper-V-implementatie (later uitbreidbaar met Proxmox) |
 | `Templates/` | Labdefinities |
 | `Schemas/` | Validatieschema's voor templates |
-| `Config/` | Configuratie (`*.example.psd1` in git, echte config niet) |
+| `Config/` | Configuratie (`labforge.config.example.json` in git, echte config niet) |
 | `GUI/` | Pode.Web-interface |
 | `Tests/` | Pester-tests |
 | `docs/` | Documentatie |
+
+## Vereisten Hyper-V-host
+
+- Windows Server met de rollen **Hyper-V** en **DHCP**
+  ```powershell
+  Install-WindowsFeature DHCP -IncludeManagementTools
+  netsh dhcp add securitygroups
+  Restart-Service DHCPServer
+  ```
+- Geen andere NAT op de host (WinNAT laat er maar één toe); controleer met `Get-NetNat`. LabForge maakt zelf de NAT `LabForge` (172.30.0.0/16) aan.
+- PowerShell 7 met het endpoint `PowerShell.7` (`Enable-PSRemoting -Force` vanuit pwsh, via RDP).
+- Basis-images in `ImageRoot` met het netwerk op **DHCP**.
 
 ## Host-credentials instellen (eenmalig per host)
 

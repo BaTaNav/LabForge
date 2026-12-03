@@ -228,3 +228,55 @@ Test: zelfde knop in beide GUI's → roept `Get-LFVersion` aan + 5 s wachten (si
 **Bronnen:**
 - https://learn.microsoft.com/dotnet/api/system.security.cryptography.randomnumbergenerator.getint32
 - https://learn.microsoft.com/powershell/utility-modules/secretmanagement/overview
+
+---
+
+## 2026-12-03 — Geïsoleerd netwerk per student
+
+### Probleem
+- WinNAT laat maar **één NAT-netwerk per host** toe.
+- Port forwarding (`Add-NetNatStaticMapping`) verwijst naar een intern IP; elke externe poort kan maar naar één intern endpoint.
+- Alle klonen van de basis-image hadden hetzelfde vaste IP (192.168.250.10) → NAT kan de studenten niet onderscheiden. Een aparte switch per student lost botsingen tussen VM's op, maar niet de toegang van buitenaf.
+
+→ Elke student-VM heeft een **uniek IP** nodig.
+
+### Overwogen
+| Optie | Voordeel | Nadeel |
+|---|---|---|
+| A. DHCP-rol op de host, reservatie per machine (MAC → IP) | Standaard-cmdlets, uitlegbaar, images blijven standaard (enkel DHCP), voorspelbaar IP | Host moet Windows Server met DHCP-rol zijn |
+| B. IP doorgeven via Hyper-V KVP + opstartscript in de image | Werkt ook op Windows 11 | Meer code (WMI), elke image heeft een LabForge-specifiek script nodig |
+
+**Weerhouden:** optie A.
+**Waarom:** minder en eenvoudigere code, elke image hoeft enkel op DHCP te staan, en het IP van elke student ligt vast (nodig voor port forwarding en toegangsfiches). Optie B kan later als uitbreiding.
+
+### Ontwerp
+Per student:
+1. Eén gedeelde NAT `LabForge` voor `172.30.0.0/16` (wordt aangemaakt als ze nog niet bestaat).
+2. Eerste vrije /24 binnen die prefix (`172.30.<n>.0/24`).
+3. Internal vSwitch `LF-<sessie>-<student>-net` met Notes `LabForge;session=<id>;student=<id>`, host-vNIC krijgt `172.30.<n>.1` (gateway).
+4. DHCP-scope per student; per machine een reservatie met vaste MAC (`00-15-5D-4C-<n>-<octet>`) → vast IP (`.10`, `.11`, ...).
+5. Per templatepoort een NAT-mapping: unieke externe poort → IP:poort van de VM.
+
+Een **mutex** op de host (`Global\LabForgeNetwork`) voorkomt dat parallel uitgerolde studenten hetzelfde subnet kiezen. Bij een fout ruimt de functie op wat ze al aanmaakte.
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| `New-LFHyperVStudentNetwork` voor sessie TEST1, student01, template `alpine-test` | Switch `LF-TEST1-student01-net`, subnet `172.30.1.0/24`, mapping 40000 → 172.30.1.10:22 |
+| Test-VM (differencing disk op `alpine-base.vhdx`) met vaste MAC `00155D4C010A` | Kreeg via DHCP exact `172.30.1.10` |
+| `Test-NetConnection LF-HV01 -Port 40000` vanaf de client (via Tailscale) | `TcpTestSucceeded : True` |
+| `ssh -p 40000 root@LF-HV01` vanaf de client | Ingelogd in de student-VM (`alpine-base:~#`) |
+| Pester: naamconventie, Notes, poortkoppeling, host-octetten, -WhatIf | Geslaagd |
+
+### Problemen onderweg
+- De oude PoC-NAT (`LF-Build-NAT`, 192.168.250.0/24) moest weg: WinNAT laat maar één NAT toe.
+- De basis-image opnieuw gemaakt: tijdens de installatie een vast IP (internet via de build-NAT), op het einde naar DHCP gezet, met `openssh` en `hvtools`.
+- Een VM-aanmaakblok werd twee keer uitgevoerd → twee VM's met dezelfde naam; de tweede kon de schijf niet openen ("Access is denied"). Bevestigt de eerdere vaststelling: werken op VM-object/VMId, niet op naam.
+- Commando's in de Linux-console plakken via "Type clipboard text" is onbetrouwbaar met een azerty-toetsenbord → SSH vanaf de host gebruikt.
+
+### Op te volgen
+- Alle klonen delen dezelfde SSH-hostkey (zit in de basis-image). Per student nieuwe sleutels genereren bekijken bij de kaart "VM's aanmaken uit template".
+
+**Bronnen:**
+- https://learn.microsoft.com/virtualization/hyper-v-on-windows/user-guide/setup-nat-network
+- https://techcommunity.microsoft.com/blog/virtualization/windows-nat-winnat----capabilities-and-limitations/382303

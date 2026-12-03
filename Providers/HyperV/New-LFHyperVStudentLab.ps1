@@ -127,7 +127,7 @@ function New-LFHyperVStudentLab {
         }
     }
 
-    $machines = @($machines)
+    $machines = @($machines | Select-Object Name, VMName, VMId, IPAddress, State, IPReady)
     [pscustomobject]@{
         SessionId    = $SessionId
         StudentId    = $studentId

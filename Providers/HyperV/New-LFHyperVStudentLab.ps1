@@ -157,5 +157,6 @@ function New-LFHyperVStudentLab {
         Machines     = $machines
         PortMappings = $network.PortMappings
         Status       = if (@($machines | Where-Object { -not $_.GuestReady }).Count -eq 0) { 'OK' } else { 'Warning' }
+        Reason       = (@($machines | Where-Object { -not $_.GuestReady } | ForEach-Object { "$($_.Name): $($_.GuestError)" }) -join '; ')
     }
 }

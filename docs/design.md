@@ -330,3 +330,28 @@ PowerShell Direct werkt enkel voor Windows-gasten; LabForge moet dus op een ande
 - Enkel Linux-gasten (SSH). Windows-images zouden PowerShell Direct nodig hebben.
 - Half aangemaakte resources bij een fout → kaart "Rollback van half aangemaakte resources".
 - Verschillende waarden staan nog als parameterstandaard (NAT-prefix, DNS, pad beheersleutel); verplaatsen naar de config vraagt een schema-aanpassing.
+
+---
+
+## 2026-12-04 — Parallelle uitrol per student
+
+### Ontwerp
+- `Invoke-LFParallelDeployment` (core): bereidt per student de poorten en een wachtwoord (`New-LFPassword`, als SecureString) voor, en rolt daarna parallel uit met `ForEach-Object -Parallel -ThrottleLimit` (waarde uit de config).
+- `Invoke-LFStudentDeployment` (core): rolt één student uit via `Invoke-LFProvider -Operation New`, met `try/catch` → geeft altijd een resultaat (OK / Warning / Error + reden), nooit een exception.
+- Elke runspace laadt de module zelf (`Import-Module`), omdat runspaces de functies van de aanroeper niet kennen.
+- Resultaten worden achteraf gesorteerd in de volgorde van de klaslijst en **sequentieel** gelogd (geen gelijktijdige schrijfacties naar hetzelfde logbestand).
+- De core blijft provider-onafhankelijk: hij kent enkel `Status` en `Reason` uit het resultaat van de provider.
+
+**Verschil met PoC 2:** in de PoC liep `-Parallel` op de host binnen `Invoke-Command`. Nu loopt de parallelle lus op de client en maakt elke student zijn eigen remoting-verbindingen. Zo werkt dezelfde core voor elke provider, en speelt het `$using:`-probleem uit de PoC niet.
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| 3 studenten, `alpine-test`, ThrottleLimit 5; switch van student02 vooraf aangemaakt | student01 OK (32,4 s), student02 **Error** "Switch 'LF-PAR1-student02-net' bestaat al.", student03 OK (37,1 s) |
+| Totale duur vs. som per student | 37,8 s vs. 81,4 s → studenten liepen parallel |
+| Vooraf aangemaakte switch van student02 na de fout | Bleef bestaan (opruimlogica verwijdert enkel wat ze zelf aanmaakte) |
+| Pester: OK / Warning / Error per student, fout opgevangen, ontbrekende poorten, -WhatIf | Geslaagd |
+
+### Vaststellingen
+- Pester-mocks werken niet in andere runspaces → de logica per student zit in een aparte functie (testbaar met mocks); de parallelle lus zelf is getest op de echte host.
+- Het netwerk wordt per host geserialiseerd (mutex), de VM-aanmaak en het wachten lopen wel parallel.

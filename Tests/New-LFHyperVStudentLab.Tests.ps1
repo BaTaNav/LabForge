@@ -1,8 +1,10 @@
 BeforeAll {
     . "$PSScriptRoot/../Private/Invoke-LFHostCommand.ps1"
     . "$PSScriptRoot/../Providers/HyperV/New-LFHyperVStudentNetwork.ps1"
+    . "$PSScriptRoot/../Providers/HyperV/Remove-LFHyperVStudentNetwork.ps1"
     . "$PSScriptRoot/../Providers/HyperV/Initialize-LFHyperVGuest.ps1"
     . "$PSScriptRoot/../Providers/HyperV/New-LFHyperVStudentLab.ps1"
+
 
     $hostConfig = [pscustomobject]@{
         Name = 'LF-HV01'; ComputerName = 'LF-HV01'; Provider = 'HyperV'
@@ -41,6 +43,7 @@ Describe 'New-LFHyperVStudentLab' {
                 [pscustomobject]@{ Name = $m.Name; IPAddress = $m.IPAddress; Success = $true; Error = $null }
             }
         }
+        Mock Remove-LFHyperVStudentNetwork { }
     }
 
     It 'maakt eerst het netwerk aan met de juiste student en poorten' {
@@ -106,6 +109,23 @@ Describe 'New-LFHyperVStudentLab' {
     It 'doet niets met -WhatIf' {
         New-LFHyperVStudentLab -HostConfig $hostConfig -SessionId 'S1' -Student $student -Template $template -Ports 40000, 40001 -Password $password -WhatIf
         Should -Invoke New-LFHyperVStudentNetwork -Times 0 -Exactly
+        Should -Invoke Invoke-LFHostCommand -Times 0 -Exactly
+    }
+
+        It 'ruimt het netwerk op als de VM-aanmaak faalt' {
+        Mock Invoke-LFHostCommand { throw "Basis-image 'C:\LabForge\Base\kali-base.vhdx' niet gevonden." }
+        { New-LFHyperVStudentLab -HostConfig $hostConfig -SessionId 'S1' -Student $student -Template $template -Ports 40000, 40001 -Password $password } |
+            Should -Throw '*mislukt (opgeruimd)*niet gevonden*'
+        Should -Invoke Remove-LFHyperVStudentNetwork -Times 1 -Exactly -ParameterFilter {
+            $SessionId -eq 'S1' -and $StudentId -eq 'student01'
+        }
+    }
+
+    It 'ruimt geen netwerk op dat het niet zelf aanmaakte' {
+        Mock New-LFHyperVStudentNetwork { throw "Switch 'LF-S1-student01-net' bestaat al." }
+        { New-LFHyperVStudentLab -HostConfig $hostConfig -SessionId 'S1' -Student $student -Template $template -Ports 40000, 40001 -Password $password } |
+            Should -Throw '*bestaat al*'
+        Should -Invoke Remove-LFHyperVStudentNetwork -Times 0 -Exactly
         Should -Invoke Invoke-LFHostCommand -Times 0 -Exactly
     }
 }

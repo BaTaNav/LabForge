@@ -9,6 +9,8 @@ function New-LFHyperVStudentLab {
            en vaste MAC (zodat DHCP het gereserveerde IP geeft).
         3. VM's starten en wachten tot ze draaien en hun IP rapporteren (via hvtools).
         4. Wachtwoord van de student en nieuwe SSH-hostkeys zetten (Initialize-LFHyperVGuest).
+        Rollback: faalt stap 1-3, dan wordt enkel opgeruimd wat deze aanroep zelf aanmaakte
+        (VM's op VMId, schijven, studentmap, netwerk) en volgt een fout.
     .PARAMETER HostConfig
         Hostobject uit de config.
     .PARAMETER SessionId
@@ -49,86 +51,134 @@ function New-LFHyperVStudentLab {
 
     if (-not $PSCmdlet.ShouldProcess($HostConfig.ComputerName, "Labo voor $studentId aanmaken (sessie $SessionId)")) { return }
 
-    # 1. Netwerk (switch, DHCP-reservaties, port forwarding)
-    $network = New-LFHyperVStudentNetwork -HostConfig $HostConfig -SessionId $SessionId -StudentId $studentId `
-        -Template $Template -Ports ([int[]]@($Ports)) -Credential $Credential
+    $networkCreated = $false
+    try {
+        # 1. Netwerk (switch, DHCP-reservaties, port forwarding)
+        $network = New-LFHyperVStudentNetwork -HostConfig $HostConfig -SessionId $SessionId -StudentId $studentId `
+            -Template $Template -Ports ([int[]]@($Ports)) -Credential $Credential
+        $networkCreated = $true
 
-    # 2. Plan per machine: template (CPU/RAM/image) + netwerk (IP/MAC)
-    $machinePlan = foreach ($machine in @($Template.machines)) {
-        $netMachine = $network.Machines | Where-Object Name -eq $machine.name
-        if (-not $netMachine) { throw "Geen netwerkgegevens voor machine '$($machine.name)'." }
-        [pscustomobject]@{
-            Name       = $machine.name
-            VMName     = "LF-$SessionId-$studentId-$($machine.name)"
-            Cpu        = $machine.cpu
-            MemoryMB   = $machine.memoryMB
-            Image      = $machine.image
-            IPAddress  = $netMachine.IPAddress
-            MacAddress = $netMachine.MacAddress
-        }
-    }
-
-    $plan = @{
-        SessionId      = $SessionId
-        StudentId      = $studentId
-        Notes          = $notes
-        SwitchName     = $network.SwitchName
-        ImageRoot      = $HostConfig.ImageRoot
-        SessionRoot    = $HostConfig.SessionRoot
-        TimeoutSeconds = $TimeoutSeconds
-        Machines       = @($machinePlan)
-    }
-
-    # 3. VM's aanmaken, starten en wachten
-    $created = Invoke-LFHostCommand -HostConfig $HostConfig -Credential $Credential -ArgumentList $plan -ScriptBlock {
-        param($Plan)
-        $ErrorActionPreference = 'Stop'
-
-        $studentDir = Join-Path $Plan.SessionRoot (Join-Path $Plan.SessionId $Plan.StudentId)
-        New-Item -ItemType Directory -Path $studentDir -Force | Out-Null
-
-        $vms = foreach ($m in $Plan.Machines) {
-            # Hyper-V laat dubbele VM-namen toe: zelf controleren
-            if (Get-VM -Name $m.VMName -ErrorAction SilentlyContinue) {
-                throw "VM '$($m.VMName)' bestaat al."
-            }
-
-            $vhd = Join-Path $studentDir "$($m.Name).vhdx"
-            $null = New-VHD -Path $vhd -ParentPath (Join-Path $Plan.ImageRoot $m.Image) -Differencing
-
-            $vm = New-VM -Name $m.VMName -Generation 2 -MemoryStartupBytes ([int64]$m.MemoryMB * 1MB) `
-                -VHDPath $vhd -SwitchName $Plan.SwitchName
-            Set-VM -VM $vm -ProcessorCount $m.Cpu -StaticMemory -AutomaticCheckpointsEnabled $false -Notes $Plan.Notes
-            Set-VMFirmware -VM $vm -EnableSecureBoot Off
-            Get-VMNetworkAdapter -VM $vm | Set-VMNetworkAdapter -StaticMacAddress $m.MacAddress
-            Start-VM -VM $vm
-
-            [pscustomobject]@{ Name = $m.Name; VMName = $vm.Name; VMId = $vm.VMId.ToString(); IPAddress = $m.IPAddress }
-        }
-
-        # Wachten tot elke VM draait en het verwachte IP rapporteert (hvtools/KVP)
-        $deadline = (Get-Date).AddSeconds($Plan.TimeoutSeconds)
-        foreach ($c in $vms) {
-            do {
-                $vm = Get-VM -Id $c.VMId
-                $ips = @((Get-VMNetworkAdapter -VM $vm).IPAddresses)
-                $ready = $vm.State -eq 'Running' -and $ips -contains $c.IPAddress
-                if (-not $ready) { Start-Sleep -Seconds 3 }
-            } until ($ready -or (Get-Date) -gt $deadline)
-
+        # 2. Plan per machine: template (CPU/RAM/image) + netwerk (IP/MAC)
+        $machinePlan = foreach ($machine in @($Template.machines)) {
+            $netMachine = $network.Machines | Where-Object Name -eq $machine.name
+            if (-not $netMachine) { throw "Geen netwerkgegevens voor machine '$($machine.name)'." }
             [pscustomobject]@{
-                Name      = $c.Name
-                VMName    = $c.VMName
-                VMId      = $c.VMId
-                IPAddress = $c.IPAddress
-                State     = $vm.State.ToString()
-                IPReady   = $ips -contains $c.IPAddress
+                Name       = $machine.name
+                VMName     = "LF-$SessionId-$studentId-$($machine.name)"
+                Cpu        = $machine.cpu
+                MemoryMB   = $machine.memoryMB
+                Image      = $machine.image
+                IPAddress  = $netMachine.IPAddress
+                MacAddress = $netMachine.MacAddress
+            }
+        }
+
+        $plan = @{
+            SessionId      = $SessionId
+            StudentId      = $studentId
+            Notes          = $notes
+            SwitchName     = $network.SwitchName
+            ImageRoot      = $HostConfig.ImageRoot
+            SessionRoot    = $HostConfig.SessionRoot
+            TimeoutSeconds = $TimeoutSeconds
+            Machines       = @($machinePlan)
+        }
+
+        # 3. VM's aanmaken, starten en wachten (met eigen rollback op de host)
+        $created = Invoke-LFHostCommand -HostConfig $HostConfig -Credential $Credential -ArgumentList $plan -ScriptBlock {
+            param($Plan)
+            $ErrorActionPreference = 'Stop'
+
+            $studentDir = Join-Path $Plan.SessionRoot (Join-Path $Plan.SessionId $Plan.StudentId)
+            $dirCreated = -not (Test-Path -Path $studentDir)
+            $createdVmIds = [System.Collections.Generic.List[string]]::new()
+            $createdDisks = [System.Collections.Generic.List[string]]::new()
+
+            try {
+                New-Item -ItemType Directory -Path $studentDir -Force | Out-Null
+
+                $vms = foreach ($m in $Plan.Machines) {
+                    # Hyper-V laat dubbele VM-namen toe: zelf controleren
+                    if (Get-VM -Name $m.VMName -ErrorAction SilentlyContinue) {
+                        throw "VM '$($m.VMName)' bestaat al."
+                    }
+
+                    $parent = Join-Path $Plan.ImageRoot $m.Image
+                    if (-not (Test-Path -Path $parent -PathType Leaf)) {
+                        throw "Basis-image '$parent' niet gevonden."
+                    }
+
+                    $vhd = Join-Path $studentDir "$($m.Name).vhdx"
+                    $null = New-VHD -Path $vhd -ParentPath $parent -Differencing
+                    $createdDisks.Add($vhd)
+
+                    $vm = New-VM -Name $m.VMName -Generation 2 -MemoryStartupBytes ([int64]$m.MemoryMB * 1MB) `
+                        -VHDPath $vhd -SwitchName $Plan.SwitchName
+                    $createdVmIds.Add($vm.VMId.ToString())
+
+                    Set-VM -VM $vm -ProcessorCount $m.Cpu -StaticMemory -AutomaticCheckpointsEnabled $false -Notes $Plan.Notes
+                    Set-VMFirmware -VM $vm -EnableSecureBoot Off
+                    Get-VMNetworkAdapter -VM $vm | Set-VMNetworkAdapter -StaticMacAddress $m.MacAddress
+                    Start-VM -VM $vm
+
+                    [pscustomobject]@{ Name = $m.Name; VMName = $vm.Name; VMId = $vm.VMId.ToString(); IPAddress = $m.IPAddress }
+                }
+
+                # Wachten tot elke VM draait en het verwachte IP rapporteert (hvtools/KVP)
+                $deadline = (Get-Date).AddSeconds($Plan.TimeoutSeconds)
+                foreach ($c in $vms) {
+                    do {
+                        $vm = Get-VM -Id $c.VMId
+                        $ips = @((Get-VMNetworkAdapter -VM $vm).IPAddresses)
+                        $ready = $vm.State -eq 'Running' -and $ips -contains $c.IPAddress
+                        if (-not $ready) { Start-Sleep -Seconds 3 }
+                    } until ($ready -or (Get-Date) -gt $deadline)
+
+                    [pscustomobject]@{
+                        Name      = $c.Name
+                        VMName    = $c.VMName
+                        VMId      = $c.VMId
+                        IPAddress = $c.IPAddress
+                        State     = $vm.State.ToString()
+                        IPReady   = $ips -contains $c.IPAddress
+                    }
+                }
+            }
+            catch {
+                # Rollback op de host: enkel wat deze aanroep aanmaakte (op VMId, niet op naam)
+                $err = $_
+                foreach ($id in $createdVmIds) {
+                    $vm = Get-VM -Id $id -ErrorAction SilentlyContinue
+                    if ($vm) {
+                        Stop-VM -VM $vm -TurnOff -Force -ErrorAction SilentlyContinue
+                        Remove-VM -VM $vm -Force -ErrorAction SilentlyContinue
+                    }
+                }
+                foreach ($disk in $createdDisks) { Remove-Item -Path $disk -Force -ErrorAction SilentlyContinue }
+                if ($dirCreated) { Remove-Item -Path $studentDir -Recurse -Force -ErrorAction SilentlyContinue }
+                throw $err
             }
         }
     }
+    catch {
+        # Rollback op de client: netwerk enkel verwijderen als deze aanroep het aanmaakte
+        $err = $_
+        $rollback = 'opgeruimd'
+        if ($networkCreated) {
+            try {
+                $null = Remove-LFHyperVStudentNetwork -HostConfig $HostConfig -SessionId $SessionId -StudentId $studentId `
+                    -Credential $Credential -Confirm:$false
+            }
+            catch {
+                $rollback = "rollback netwerk mislukt: $($_.Exception.Message)"
+            }
+        }
+        throw "Uitrol van $studentId mislukt ($rollback): $($err.Exception.Message)"
+    }
+
     $created = @($created | Select-Object Name, VMName, VMId, IPAddress, State, IPReady)
 
-    # 4. Wachtwoord en SSH-hostkeys, enkel voor VM's met een IP
+    # 4. Wachtwoord en SSH-hostkeys, enkel voor VM's met een IP (fout = Warning, geen rollback)
     $guest = @()
     $withIp = @($created | Where-Object IPReady)
     if ($withIp.Count -gt 0) {

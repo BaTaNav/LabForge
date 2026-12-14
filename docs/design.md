@@ -355,3 +355,32 @@ PowerShell Direct werkt enkel voor Windows-gasten; LabForge moet dus op een ande
 ### Vaststellingen
 - Pester-mocks werken niet in andere runspaces → de logica per student zit in een aparte functie (testbaar met mocks); de parallelle lus zelf is getest op de echte host.
 - Het netwerk wordt per host geserialiseerd (mutex), de VM-aanmaak en het wachten lopen wel parallel.
+
+---
+
+## 2026-12-14 — Rollback van half aangemaakte resources
+
+### Principe
+Enkel opruimen wat **deze uitrol zelf** heeft aangemaakt, nooit op basis van naam of Notes alleen. Reden: bij de parallelle test bestond de switch van student02 al; een rollback op Notes zou die bestaande resources ook verwijderen.
+
+### Ontwerp
+| Laag | Wat wordt bijgehouden | Rollback |
+|---|---|---|
+| Netwerk (`New-LFHyperVStudentNetwork`) | Vlaggen: switch / scope aangemaakt, subnet | Eigen mappings, scope en switch verwijderen |
+| VM's op de host (scriptblock in `New-LFHyperVStudentLab`) | VMId per aangemaakte VM, pad per schijf, of de studentmap nieuw was | VM's op **VMId** stoppen en verwijderen, schijven en (nieuwe) studentmap verwijderen |
+| Client (`New-LFHyperVStudentLab`) | Of het netwerk door deze aanroep werd aangemaakt | `Remove-LFHyperVStudentNetwork`, daarna fout "mislukt (opgeruimd)" |
+
+- Faalt enkel het zetten van het wachtwoord, dan is er **geen** rollback: de VM werkt, status wordt Warning en de leerkracht beslist.
+- Lukt de rollback zelf niet, dan staat dat in de foutmelding ("rollback netwerk mislukt: ...").
+- Extra check vóór `New-VHD`: bestaat de basis-image? → duidelijke foutmelding.
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| Template met 2 machines, tweede met ongeldig image-pad (`bestaat-niet.vhdx`), sessie RB1 | Fout: "Uitrol van student01 mislukt (opgeruimd): Basis-image '...bestaat-niet.vhdx' niet gevonden." |
+| Controle op de host na de fout | 0 VM's, 0 switches, 0 DHCP-scopes, 0 NAT-mappings, studentmap verwijderd |
+| Parallelle test (vorige kaart): switch van student02 bestond al | Bestaande switch bleef staan, andere studenten OK |
+| Pester: netwerk opruimen bij falende VM-aanmaak, niets opruimen wat niet zelf aangemaakt is | Geslaagd |
+
+### Op te volgen
+- De lege sessiemap blijft staan na een rollback (kan nog andere studenten bevatten) → opruimen in `Remove-LFLabSession`.

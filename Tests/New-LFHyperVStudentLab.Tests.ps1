@@ -2,6 +2,7 @@ BeforeAll {
     . "$PSScriptRoot/../Private/Invoke-LFHostCommand.ps1"
     . "$PSScriptRoot/../Providers/HyperV/New-LFHyperVStudentNetwork.ps1"
     . "$PSScriptRoot/../Providers/HyperV/Remove-LFHyperVStudentNetwork.ps1"
+    . "$PSScriptRoot/../Private/Set-LFStudentManifest.ps1"
     . "$PSScriptRoot/../Providers/HyperV/Initialize-LFHyperVGuest.ps1"
     . "$PSScriptRoot/../Providers/HyperV/New-LFHyperVStudentLab.ps1"
 
@@ -44,6 +45,7 @@ Describe 'New-LFHyperVStudentLab' {
             }
         }
         Mock Remove-LFHyperVStudentNetwork { }
+        Mock Set-LFStudentManifest { }
     }
 
     It 'maakt eerst het netwerk aan met de juiste student en poorten' {

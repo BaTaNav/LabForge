@@ -70,6 +70,9 @@ function Invoke-LFParallelDeployment {
     }
 
     if (-not $PSCmdlet.ShouldProcess($HostConfig.ComputerName, "$($Students.Count) studenten uitrollen (sessie $SessionId)")) { return }
+    # Sessiemanifest op de host, VÓÓR er iets aangemaakt wordt
+    Set-LFSessionManifest -HostConfig $HostConfig -SessionId $SessionId -Status Deploying -Template $Template.name `
+        -Provider $Provider.name -Students @($Students.StudentId) -Credential $Credential
 
     # 2. Parallel uitrollen; elke runspace laadt de module zelf
     $moduleManifest = Join-Path $script:LFModuleRoot 'LabForge.psd1'
@@ -109,6 +112,12 @@ function Invoke-LFParallelDeployment {
 
     $ok = @($results | Where-Object Status -eq 'OK').Count
     Write-LFLog -Message "Uitrol $SessionId klaar: $ok/$($results.Count) OK." -Level Info
-
+    
+    # Eindstatus van de sessie
+    $failed = @($results | Where-Object Status -eq 'Error').Count
+    $sessionStatus = if ($failed -eq 0) { 'Deployed' } elseif ($failed -eq $results.Count) { 'Failed' } else { 'PartiallyDeployed' }
+    Set-LFSessionManifest -HostConfig $HostConfig -SessionId $SessionId -Status $sessionStatus -Credential $Credential
+    
+    
     $results
 }

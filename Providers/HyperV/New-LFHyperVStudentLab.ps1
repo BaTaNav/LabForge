@@ -3,14 +3,15 @@ function New-LFHyperVStudentLab {
     .SYNOPSIS
         Provider-operatie New: maakt het labo van één student aan op een Hyper-V-host.
     .DESCRIPTION
+        0. Alle resources als 'Planned' in het studentmanifest (VÓÓR aanmaak).
         1. Netwerk via New-LFHyperVStudentNetwork (switch, DHCP-reservaties, port forwarding).
         2. Per machine uit de template: differencing disk in <SessionRoot>\<sessie>\<student>,
            VM 'LF-<sessie>-<student>-<machine>' met CPU/RAM uit de template, Notes-markering
            en vaste MAC (zodat DHCP het gereserveerde IP geeft).
         3. VM's starten en wachten tot ze draaien en hun IP rapporteren (via hvtools).
         4. Wachtwoord van de student en nieuwe SSH-hostkeys zetten (Initialize-LFHyperVGuest).
-        Rollback: faalt stap 1-3, dan wordt enkel opgeruimd wat deze aanroep zelf aanmaakte
-        (VM's op VMId, schijven, studentmap, netwerk) en volgt een fout.
+        Na elke stap wordt het manifest bijgewerkt (Created). Rollback: faalt stap 1-3, dan
+        wordt enkel opgeruimd wat deze aanroep zelf aanmaakte en worden de resources 'Removed'.
     .PARAMETER HostConfig
         Hostobject uit de config.
     .PARAMETER SessionId
@@ -22,7 +23,7 @@ function New-LFHyperVStudentLab {
     .PARAMETER Ports
         Externe poorten van deze student (uit Get-LFPortAssignment).
     .PARAMETER Password
-        Wachtwoord voor de student.
+        Wachtwoord voor de student (komt nooit in het manifest).
     .PARAMETER Credential
         Credential voor de host.
     .PARAMETER TimeoutSeconds
@@ -48,15 +49,42 @@ function New-LFHyperVStudentLab {
     }
     $studentId = $Student.StudentId
     $notes = "LabForge;session=$SessionId;student=$studentId"
+    $portNumbers = [int[]]@($Ports)
 
     if (-not $PSCmdlet.ShouldProcess($HostConfig.ComputerName, "Labo voor $studentId aanmaken (sessie $SessionId)")) { return }
+
+    # 0. Alle resources als 'Planned' in het manifest, VÓÓR aanmaak (namen liggen vast)
+    $newResource = { param($Type, $Name, $Status, $Id) [pscustomobject]@{ Type = $Type; Name = [string]$Name; Status = $Status; Id = $Id } }
+    $switchName = "LF-$SessionId-$studentId-net"
+    $studentDir = [System.IO.Path]::Combine($HostConfig.SessionRoot, $SessionId, $studentId)
+
+    $planned = [System.Collections.Generic.List[object]]::new()
+    $planned.Add((& $newResource 'VMSwitch' $switchName 'Planned'))
+    $planned.Add((& $newResource 'DhcpScope' $switchName 'Planned'))
+    foreach ($p in $portNumbers) { $planned.Add((& $newResource 'NatMapping' $p 'Planned')) }
+    foreach ($machine in @($Template.machines)) {
+        $planned.Add((& $newResource 'VM' "LF-$SessionId-$studentId-$($machine.name)" 'Planned'))
+        $planned.Add((& $newResource 'VHD' (Join-Path $studentDir "$($machine.name).vhdx") 'Planned'))
+    }
+
+    $manifestArgs = @{ HostConfig = $HostConfig; SessionId = $SessionId; StudentId = $studentId; Credential = $Credential }
+    Set-LFStudentManifest @manifestArgs -Status Deploying -Resources $planned -RequireNew
 
     $networkCreated = $false
     try {
         # 1. Netwerk (switch, DHCP-reservaties, port forwarding)
         $network = New-LFHyperVStudentNetwork -HostConfig $HostConfig -SessionId $SessionId -StudentId $studentId `
-            -Template $Template -Ports ([int[]]@($Ports)) -Credential $Credential
+            -Template $Template -Ports $portNumbers -Credential $Credential
         $networkCreated = $true
+
+        $netResources = @(
+            (& $newResource 'VMSwitch' $network.SwitchName 'Created')
+            (& $newResource 'DhcpScope' $network.SwitchName 'Created' $network.Subnet)
+        )
+        $netResources += @($network.PortMappings | ForEach-Object {
+                & $newResource 'NatMapping' $_.ExternalPort 'Created' "$($_.InternalIPAddress):$($_.InternalPort)"
+            })
+        Set-LFStudentManifest @manifestArgs -Resources $netResources
 
         # 2. Plan per machine: template (CPU/RAM/image) + netwerk (IP/MAC)
         $machinePlan = foreach ($machine in @($Template.machines)) {
@@ -121,7 +149,7 @@ function New-LFHyperVStudentLab {
                     Get-VMNetworkAdapter -VM $vm | Set-VMNetworkAdapter -StaticMacAddress $m.MacAddress
                     Start-VM -VM $vm
 
-                    [pscustomobject]@{ Name = $m.Name; VMName = $vm.Name; VMId = $vm.VMId.ToString(); IPAddress = $m.IPAddress }
+                    [pscustomobject]@{ Name = $m.Name; VMName = $vm.Name; VMId = $vm.VMId.ToString(); IPAddress = $m.IPAddress; Disk = $vhd }
                 }
 
                 # Wachten tot elke VM draait en het verwachte IP rapporteert (hvtools/KVP)
@@ -139,6 +167,7 @@ function New-LFHyperVStudentLab {
                         VMName    = $c.VMName
                         VMId      = $c.VMId
                         IPAddress = $c.IPAddress
+                        Disk      = $c.Disk
                         State     = $vm.State.ToString()
                         IPReady   = $ips -contains $c.IPAddress
                     }
@@ -159,24 +188,41 @@ function New-LFHyperVStudentLab {
                 throw $err
             }
         }
+        $created = @($created | Select-Object Name, VMName, VMId, IPAddress, Disk, State, IPReady)
+
+        $vmResources = foreach ($c in $created) {
+            & $newResource 'VM' $c.VMName 'Created' $c.VMId
+            & $newResource 'VHD' $c.Disk 'Created'
+        }
+        Set-LFStudentManifest @manifestArgs -Resources @($vmResources)
     }
     catch {
         # Rollback op de client: netwerk enkel verwijderen als deze aanroep het aanmaakte
         $err = $_
         $rollback = 'opgeruimd'
+        $networkRemoved = $true
         if ($networkCreated) {
             try {
                 $null = Remove-LFHyperVStudentNetwork -HostConfig $HostConfig -SessionId $SessionId -StudentId $studentId `
                     -Credential $Credential -Confirm:$false
             }
             catch {
+                $networkRemoved = $false
                 $rollback = "rollback netwerk mislukt: $($_.Exception.Message)"
             }
         }
+
+        # Manifest: alles Removed, behalve het netwerk als dat niet verwijderd kon worden
+        $final = foreach ($r in $planned) {
+            $isNetwork = $r.Type -in @('VMSwitch', 'DhcpScope', 'NatMapping')
+            $status = if ($isNetwork -and -not $networkRemoved) { 'Created' } else { 'Removed' }
+            & $newResource $r.Type $r.Name $status
+        }
+        try { Set-LFStudentManifest @manifestArgs -Status RolledBack -Resources @($final) }
+        catch { $rollback += "; manifest niet bijgewerkt: $($_.Exception.Message)" }
+
         throw "Uitrol van $studentId mislukt ($rollback): $($err.Exception.Message)"
     }
-
-    $created = @($created | Select-Object Name, VMName, VMId, IPAddress, State, IPReady)
 
     # 4. Wachtwoord en SSH-hostkeys, enkel voor VM's met een IP (fout = Warning, geen rollback)
     $guest = @()
@@ -200,13 +246,25 @@ function New-LFHyperVStudentLab {
     }
     $machines = @($machines)
 
+    $status = if (@($machines | Where-Object { -not $_.GuestReady }).Count -eq 0) { 'OK' } else { 'Warning' }
+    $reason = (@($machines | Where-Object { -not $_.GuestReady } | ForEach-Object { "$($_.Name): $($_.GuestError)" }) -join '; ')
+
+    # 5. Eindstatus in het manifest (lukt dit niet, dan werkt het labo toch: enkel in de reden vermelden)
+    try {
+        Set-LFStudentManifest @manifestArgs -Status $(if ($status -eq 'OK') { 'Deployed' } else { 'DeployedWithWarnings' })
+    }
+    catch {
+        $status = 'Warning'
+        $reason = (@($reason, "manifest niet bijgewerkt: $($_.Exception.Message)") | Where-Object { $_ }) -join '; '
+    }
+
     [pscustomobject]@{
         SessionId    = $SessionId
         StudentId    = $studentId
         SwitchName   = $network.SwitchName
         Machines     = $machines
         PortMappings = $network.PortMappings
-        Status       = if (@($machines | Where-Object { -not $_.GuestReady }).Count -eq 0) { 'OK' } else { 'Warning' }
-        Reason       = (@($machines | Where-Object { -not $_.GuestReady } | ForEach-Object { "$($_.Name): $($_.GuestError)" }) -join '; ')
+        Status       = $status
+        Reason       = $reason
     }
 }

@@ -384,3 +384,50 @@ Enkel opruimen wat **deze uitrol zelf** heeft aangemaakt, nooit op basis van naa
 
 ### Op te volgen
 - De lege sessiemap blijft staan na een rollback (kan nog andere studenten bevatten) → opruimen in `Remove-LFLabSession`.
+
+
+---
+
+## 2026-12-14 — Sessiemanifest
+
+### Doel
+Bijhouden welke resources bij een sessie horen, zodat opruimen en crash-herstel niet enkel van Notes en namen afhangen (laag 3 van de markering: naam → Notes → manifest).
+
+### Overwogen
+| Optie | Voordeel | Nadeel |
+|---|---|---|
+| Eén JSON-bestand per sessie | Alles op één plaats | Parallelle studenten schrijven tegelijk → wijzigingen overschrijven elkaar; vereist locking |
+| Sessiebestand + één bestand per student | Geen schrijfconflicten: elke student schrijft enkel zijn eigen bestand | Lezen = meerdere bestanden combineren |
+
+**Weerhouden:** sessiebestand + één bestand per student.
+
+### Structuur op de host
+```
+<SessionRoot>\<sessie>\
+├── session.json              SessionId, Template, Provider, HostName, Students, Status, CreatedAt, UpdatedAt
+└── _manifest\<student>.json  SessionId, StudentId, Status, Resources[] (Type, Name, Id, Status, UpdatedAt)
+```
+
+- Sessiestatus: Deploying → Deployed / PartiallyDeployed / Failed.
+- Studentstatus: Deploying → Deployed / DeployedWithWarnings / RolledBack.
+- Resourcestatus: **Planned → Created → Removed**.
+- Wachtwoorden komen **nooit** in het manifest.
+- Atomair schrijven: eerst `.tmp`, dan hernoemen → geen half bestand bij een crash.
+
+### Werking per student
+1. **Vóór aanmaak:** alle resources als `Planned` (switch, DHCP-scope, NAT-mappings, VM's, schijven); hun namen liggen vooraf vast. Heeft de student al een actief labo in deze sessie → stoppen, niets aanmaken.
+2. Na het netwerk: switch, scope (Id = subnet) en mappings (Id = intern IP:poort) → `Created`.
+3. Na de VM's: VM's (Id = VMId) en schijven → `Created`.
+4. Bij rollback: alle resources `Removed`, student `RolledBack` (netwerk blijft `Created` als de rollback ervan mislukte).
+5. Eindstatus `Deployed` of `DeployedWithWarnings`.
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| 2 studenten uitrollen (sessie MAN1, `alpine-test`) | session.json: Deployed, beide studenten; per student 5 resources `Created` met Id (subnet 172.30.1.0/24 en 172.30.2.0/24, intern IP:poort, VMId) |
+| Zelfde sessie opnieuw uitrollen | Beide studenten Error na 0,6 s: "heeft al een labo in sessie 'MAN1' (status Deployed)"; niets aangemaakt of verwijderd |
+| Pester (echte bestanden in TestDrive): nieuw manifest, upsert, RequireNew, nieuw manifest na RolledBack, ongeldige status, sessie-update, lezen | Geslaagd |
+| Pester (mocks): manifest vóór netwerk, Created met Id, eindstatus, RolledBack bij fout, niets aanmaken als manifest faalt | Geslaagd |
+
+### Problemen onderweg
+- Bug gevonden door Pester: `@($Students)` met `$null` geeft een lijst

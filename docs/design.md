@@ -465,3 +465,35 @@ Bijhouden welke resources bij een sessie horen, zodat opruimen en crash-herstel 
 
 ### Problemen onderweg
 - `-WhatIf` werd doorgegeven aan `Add-Content` in `Write-LFLog` → logregels werden in WhatIf-modus niet geschreven. Opgelost met `-WhatIf:$false` op het schrijven naar het logbestand.
+---
+
+## 2026-12-20 — Toegangsfiches (CSV + HTML)
+
+### Ontwerp
+`Export-LFAccessList` maakt van het resultaat van `Start-LFLabSession` twee bestanden in `output/`:
+
+| Bestand | Voor wie | Inhoud |
+|---|---|---|
+| `<sessie>-toegang.csv` | Leerkracht | Eén rij per student per poort: StudentId, naam, status, machine, dienst, adres, poort, login, wachtwoord, commando, opmerking |
+| `<sessie>-toegang.html` | Studenten (afdrukken) | Eén fiche per student: naam, machines/diensten, adres:poort, commando, login en wachtwoord |
+
+`Start-LFLabSession` roept `Export-LFAccessList` automatisch aan na de uitrol; een fout bij het schrijven maakt de uitrol niet ongeldig (enkel een warning). Opnieuw maken kan met `$s | Export-LFAccessList -Force`.
+
+### Keuzes
+- **CSV met `;` en UTF-8 met BOM:** Excel met Belgische instellingen opent het bestand meteen correct, ook met accenten.
+- **Dienstnamen uit de template** (ssh, rdp); kant-en-klaar commando bij poort 22 (`ssh -p …`) en 3389 (`mstsc /v:…`).
+- **Adres:** standaard de `ComputerName` van de host; `-Address` voor een adres dat studenten gebruiken (bv. DNS-naam of publiek IP).
+- **Studenten met Error:** in de CSV zonder wachtwoord, niet op een fiche; bovenaan de HTML een lijst die niet afgedrukt wordt.
+- **Printbaar:** `@media print` met een pagina-einde per fiche.
+- **Veiligheid:** namen en wachtwoorden HTML-geëscaped; `output/` staat in `.gitignore` (bestanden bevatten wachtwoorden); bestaande fiches worden enkel overschreven met `-Force`.
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| `Start-LFLabSession` sessie DEMO2, 2 studenten, `alpine-test` | 2/2 OK; fiches automatisch geschreven naar `output/DEMO2-toegang.csv` en `.html` |
+| CSV | Per student: dienst ssh, adres LF-HV01, poort 40000/40001, wachtwoord, `ssh -p 4000x root@LF-HV01` |
+| Pester: CSV + HTML, rij per poort met dienst/adres/commando, Error zonder wachtwoord en zonder fiche, HTML-escaping, `-Address`, overschrijven enkel met `-Force`, ongeldig sessieobject | Geslaagd |
+
+### Bekende beperkingen
+- De login (`root`) is een parameter met standaardwaarde, geen veld in de template.
+- `output/` is een standaardmap in de modulemap (zie kaart "Config uitbreiden").

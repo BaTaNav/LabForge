@@ -497,3 +497,36 @@ Bijhouden welke resources bij een sessie horen, zodat opruimen en crash-herstel 
 ### Bekende beperkingen
 - De login (`root`) is een parameter met standaardwaarde, geen veld in de template.
 - `output/` is een standaardmap in de modulemap (zie kaart "Config uitbreiden").
+---
+
+## 2026-12-20 — Get-LFLabSession (status)
+
+### Ontwerp
+- **Provider** (`Get-LFHyperVLab`): scant de host en geeft elke VM en vSwitch terug waarvan de Notes exact `LabForge;session=<id>;student=<id>` zijn, met sessie, student, status en IPv4-adres. Andere resources worden genegeerd.
+- **Core** (`Get-LFLabSession`): legt de scan naast het sessiemanifest.
+  - Zonder `-SessionId`: overzicht van alle sessies, ook sessies **zonder manifest** (gevonden via de Notes, bv. na een crash).
+  - Met `-SessionId`: status per student.
+
+| Status | Betekenis |
+|---|---|
+| Running | Alle VM's van de student draaien |
+| Stopped | Geen enkele VM draait |
+| Partial | Een deel van de VM's draait |
+| RolledBack | Uitrol mislukt en opgeruimd (manifest), geen VM's meer |
+| Error | Een VM die volgens het manifest bestaat, ontbreekt; of de student heeft geen VM's |
+
+**Waarom manifest + scan:** de scan alleen ziet geen VM die verdwenen is; het manifest alleen ziet niet of een VM draait. Samen tonen ze ook resources die er horen te zijn maar ontbreken.
+
+**De core filtert zelf op sessie:** de core vertrouwt er niet op dat elke provider correct filtert (belangrijk voor toekomstige providers).
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| Sessie DEMO3, 3 studenten, `alpine-test` | Overzicht: DEMO3, Deployed, 3 studenten, 3 VM's, 3 draaiend; detail: alle 3 Running met IP |
+| VM student02 gestopt, VM student03 verwijderd | student01 Running, student02 **Stopped**, student03 **Error** "VM ontbreekt: LF-DEMO3-student03-alpine" |
+| Pester (mocks): Running/Stopped/Error/RolledBack, IP per VM, sessies zonder manifest, scan met `*`, onbekende sessie | Geslaagd |
+
+### Problemen onderweg
+- Onder `Set-StrictMode -Version Latest` geeft `$lijst.Eigenschap` een fout als de lijst leeg is → `ForEach-Object <Eigenschap>` gebruikt.
+- Pester-test toonde dat de core VM's van een andere sessie meenam als de provider niet filtert → extra filter in de core.
+- Een gestopte VM zonder IP toonde `Off ()`: na remoting is een lege waarde geen echte `$null` meer → eerst naar tekst omzetten.

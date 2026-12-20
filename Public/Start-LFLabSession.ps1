@@ -11,6 +11,7 @@ function Start-LFLabSession {
         5. Pre-checks op de host (Test-LFHost); bij een fout stopt de uitrol.
         6. Unieke poorten toewijzen, zonder poorten die op de host al in gebruik zijn.
         7. Parallelle uitrol per student (met sessiemanifest en rollback per student).
+        8. Toegangsfiches (CSV + HTML) via Export-LFAccessList.
         Ondersteunt -WhatIf: stap 1-6 worden uitgevoerd, er wordt niets aangemaakt.
     .PARAMETER HostName
         Naam van de host zoals in de config (Hosts[].Name).
@@ -140,11 +141,20 @@ function Start-LFLabSession {
     $failedCount = @($results | Where-Object Status -eq 'Error').Count
     $status = if ($failedCount -eq 0) { 'Deployed' } elseif ($failedCount -eq $results.Count) { 'Failed' } else { 'PartiallyDeployed' }
 
-    [pscustomobject]@{
-        SessionId = $SessionId
-        HostName  = $HostName
-        Template  = $TemplateName
-        Status    = $status
-        Students  = $results
+        $session = [pscustomobject]@{
+        SessionId  = $SessionId
+        HostName   = $HostName
+        Template   = $TemplateName
+        Status     = $status
+        Students   = $results
+        AccessList = $null
     }
+
+    # 9. Toegangsfiches (lukt dit niet, dan blijft de uitrol geldig)
+    if (@($results | Where-Object Status -ne 'Error').Count -gt 0) {
+        try { $session.AccessList = Export-LFAccessList -Session $session }
+        catch { Write-Warning "Toegangsfiches konden niet geschreven worden: $($_.Exception.Message)" }
+    }
+
+    $session
 }

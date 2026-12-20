@@ -1,38 +1,50 @@
 function Get-LFSessionManifest {
     <#
     .SYNOPSIS
-        Leest het sessiemanifest en alle studentmanifesten van een sessie op de host.
+        Leest het sessiemanifest en de studentmanifesten van één of alle sessies op de host.
     .DESCRIPTION
-        Geeft een object met Session (inhoud van session.json) en Students (inhoud van
-        _manifest\*.json), of $null als de sessie geen manifest heeft.
+        Met -SessionId: die ene sessie, of niets als ze geen manifest heeft.
+        Zonder -SessionId: alle sessies in SessionRoot die een session.json hebben.
+        Per sessie: Session (inhoud van session.json) en Students (inhoud van _manifest\*.json).
     .PARAMETER HostConfig
         Hostobject uit de config.
     .PARAMETER SessionId
-        Id van de sessie.
+        Id van de sessie (optioneel).
     .PARAMETER Credential
         Credential voor de host.
     .EXAMPLE
         Get-LFSessionManifest -HostConfig $h -SessionId S1 -Credential $cred
+    .EXAMPLE
+        Get-LFSessionManifest -HostConfig $h -Credential $cred
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)][pscustomobject]$HostConfig,
-        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+$')][string]$SessionId,
+        [ValidatePattern('^[A-Za-z0-9-]+$')][string]$SessionId,
         [pscredential]$Credential
     )
 
-    $plan = @{ SessionDir = [System.IO.Path]::Combine($HostConfig.SessionRoot, $SessionId) }
+    $plan = @{ SessionRoot = $HostConfig.SessionRoot; SessionId = $SessionId }
 
     Invoke-LFHostCommand -HostConfig $HostConfig -Credential $Credential -ArgumentList $plan -ScriptBlock {
         param($Plan)
-        $sessionFile = Join-Path $Plan.SessionDir 'session.json'
-        if (-not (Test-Path -Path $sessionFile)) { return $null }
+        $dirs = if ($Plan.SessionId) {
+            @(Join-Path $Plan.SessionRoot $Plan.SessionId)
+        }
+        else {
+            @(Get-ChildItem -Path $Plan.SessionRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object FullName)
+        }
 
-        $session = Get-Content -Path $sessionFile -Raw | ConvertFrom-Json
-        $students = @(Get-ChildItem -Path (Join-Path $Plan.SessionDir '_manifest') -Filter '*.json' -ErrorAction SilentlyContinue |
-            ForEach-Object { Get-Content -Path $_.FullName -Raw | ConvertFrom-Json })
+        foreach ($dir in $dirs) {
+            $sessionFile = Join-Path $dir 'session.json'
+            if (-not (Test-Path -Path $sessionFile)) { continue }
 
-        [pscustomobject]@{ Session = $session; Students = $students }
+            $session = Get-Content -Path $sessionFile -Raw | ConvertFrom-Json
+            $students = @(Get-ChildItem -Path (Join-Path $dir '_manifest') -Filter '*.json' -ErrorAction SilentlyContinue |
+                ForEach-Object { Get-Content -Path $_.FullName -Raw | ConvertFrom-Json })
+
+            [pscustomobject]@{ Session = $session; Students = $students }
+        }
     }
 }

@@ -24,3 +24,6 @@ coverage.xml
 Thumbs.db
 .vscode/*
 !.vscode/settings.json
+
+# Toegangsfiches (bevatten wachtwoorden)
+output/

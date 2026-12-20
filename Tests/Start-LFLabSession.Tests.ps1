@@ -32,6 +32,7 @@ Describe 'Start-LFLabSession' {
             foreach ($s in $Students) { [pscustomobject]@{ StudentId = $s.StudentId; Status = 'OK'; Reason = $null } }
         }
         Mock Write-LFLog -ModuleName LabForge { }
+        Mock Export-LFAccessList -ModuleName LabForge { [pscustomobject]@{ CsvPath = 'x.csv'; HtmlPath = 'x.html' } }
     }
 
     It 'rolt uit en geeft Deployed met de naam uit de klaslijst' {

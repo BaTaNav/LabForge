@@ -431,3 +431,37 @@ Bijhouden welke resources bij een sessie horen, zodat opruimen en crash-herstel 
 
 ### Problemen onderweg
 - Bug gevonden door Pester: `@($Students)` met `$null` geeft een lijst
+
+---
+
+## 2026-12-20 — Start-LFLabSession (hoofdcommando)
+
+### Flow
+1. Config, host en template inlezen (`Get-LFTemplate -Name` valideert de template).
+2. Klaslijst: `-ClassListPath` (CSV) **of** `-StudentCount` (twee parametersets).
+3. Provider bepalen (`Resolve-LFProviderName`) en host-credential uit de vault.
+4. Sessie-id mag nog niet bestaan op de host (sessiemanifest) → anders stoppen vóór er iets gebeurt.
+5. Pre-checks (`Test-LFHost`); bij een fout stoppen met de lijst van mislukte checks.
+6. Poorten toewijzen, **zonder** de poorten die de pre-check als "in gebruik" meldde (`UsedPorts`).
+7. `-WhatIf`: hier stoppen.
+8. Parallelle uitrol; resultaat per student met naam uit de klaslijst en wachtwoord (SecureString) voor de toegangsfiches.
+
+### Keuzes
+- **Pre-check vóór poorttoewijzing:** eerst zien welke poorten op de host in gebruik zijn (andere sessies, andere diensten), dan pas toewijzen → poortconflicten kunnen niet meer voorkomen.
+- **Bestaande sessie weigeren in het hoofdcommando:** lost de beperking van het sessiemanifest op (tweede uitrol zette de sessie op `Failed`).
+- **`-WhatIf` voert de pre-checks wél uit:** zo ziet de leerkracht vooraf of de uitrol zou lukken.
+- Parametervalidatie: `ValidateRange(1, 1000)` op het aantal, `ValidateSet` op het scheidingsteken, `ValidateScript` op het pad, `ValidatePattern` op template- en sessie-id.
+- Standaard sessie-id: `S<jjjjMMdd>-<uummss>`.
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| `Get-Help Start-LFLabSession -Full` | Beide parametersets, alle parameters en 3 voorbeelden |
+| `-WhatIf` met 2 studenten | Pre-check geslaagd, "What if: Sessie DEMO1 uitrollen…", niets aangemaakt |
+| Uitrol sessie DEMO1, 2 studenten, `alpine-test` | Status Deployed, student01 OK (40 s), student02 OK (30 s) |
+| Inloggen student01 via poort 40000 met het gegenereerde wachtwoord | Ingelogd in de VM |
+| Zelfde sessie-id opnieuw | Geweigerd: "Sessie 'DEMO1' bestaat al op LF-HV01 (status Deployed)" |
+| Pester (mocks): flow, bestaande sessie, falende pre-check, gebruikte poorten overslaan, config-waarden, PartiallyDeployed, -WhatIf, validatie | Geslaagd |
+
+### Problemen onderweg
+- `-WhatIf` werd doorgegeven aan `Add-Content` in `Write-LFLog` → logregels werden in WhatIf-modus niet geschreven. Opgelost met `-WhatIf:$false` op het schrijven naar het logbestand.

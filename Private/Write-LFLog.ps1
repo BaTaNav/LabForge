@@ -23,5 +23,5 @@ function Write-LFLog {
 
     $logDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'logs'
     if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir | Out-Null }
-    Add-Content -Path (Join-Path $logDir ('LabForge_{0:yyyyMMdd}.log' -f (Get-Date))) -Value $line
+    Add-Content -Path (Join-Path $logDir ('LabForge_{0:yyyyMMdd}.log' -f (Get-Date))) -Value $line -WhatIf:$false
 }

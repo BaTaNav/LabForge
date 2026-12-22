@@ -77,7 +77,7 @@ function Remove-LFLabSession {
 
     # 4. Provider ruimt op (bevestiging is al gevraagd)
     $results = @(Invoke-LFProvider -Provider $provider -Operation Remove -Parameters @{
-            HostConfig = $hostConfig; SessionId = $SessionId; Credential = $Credential; Confirm = $false
+            HostConfig = $hostConfig; SessionId = $SessionId; Credential = $Credential; Manifest = $manifest; Confirm = $false
         })
     $failed = @($results | Where-Object { -not $_.Removed })
 

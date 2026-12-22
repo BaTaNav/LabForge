@@ -29,7 +29,7 @@ function Get-LFProvider {
         Test   = 'HostConfig', 'Template', 'StudentCount', 'Credential', 'Ports'
         New    = 'HostConfig', 'SessionId', 'Student', 'Template', 'Ports', 'Password', 'Credential'
         Get    = 'HostConfig', 'SessionId', 'Credential'
-        Remove = 'HostConfig', 'SessionId', 'Credential'
+                Remove = 'HostConfig', 'SessionId', 'Credential', 'Manifest'
     }
 
     $manifestPath = Join-Path $ProviderRoot "$Name/provider.json"

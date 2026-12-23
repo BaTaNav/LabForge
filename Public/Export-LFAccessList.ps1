@@ -121,7 +121,7 @@ function Export-LFAccessList {
         New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null
 
         # 2. CSV voor de leerkracht
-        $rows | Export-Csv -Path $csvPath -NoTypeInformation -Delimiter ';' -Encoding utf8BOM
+        $rows | Export-Csv -Path $csvPath -Delimiter ';' -Encoding utf8BOM
 
         # 3. Printbare HTML: één fiche per student (zonder Error)
         $enc = { param($Text) [System.Net.WebUtility]::HtmlEncode([string]$Text) }

@@ -17,6 +17,16 @@ Describe 'Start-LFGui' {
         Mock Import-Module -ModuleName LabForge -ParameterFilter { $Name -contains 'Pode' } { }
         Mock Start-PodeServer -ModuleName LabForge { }
         Mock Write-LFLog -ModuleName LabForge { }
+        Mock Get-LFConfig -ModuleName LabForge {
+            [pscustomobject]@{
+                Hosts       = @(
+                    [pscustomobject]@{ Name = 'LF-HV01'; ComputerName = 'LF-HV01' }
+                    [pscustomobject]@{ Name = 'Lokaal'; ComputerName = 'localhost' }
+                )
+                SecretVault = 'LabForge'
+            }
+        }
+        Mock Get-LFHostCredential -ModuleName LabForge { [pscredential]::new('u', [securestring]::new()) }
     }
 
     It 'start de server standaard op localhost:8085' {
@@ -26,6 +36,23 @@ Describe 'Start-LFGui' {
             $script:LFGuiAddress | Should -Be 'localhost'
             $script:LFGuiPort | Should -Be 8085
         }
+    }
+
+    It 'haalt de credentials één keer op, enkel voor hosts op afstand' {
+        Start-LFGui
+        Should -Invoke Get-LFHostCredential -ModuleName LabForge -Times 1 -Exactly -ParameterFilter { $HostName -eq 'LF-HV01' }
+        InModuleScope LabForge {
+            $script:LFGuiHosts | Should -Be @('LF-HV01', 'Lokaal')
+            $script:LFGuiCredentials.ContainsKey('LF-HV01') | Should -BeTrue
+            $script:LFGuiCredentials.ContainsKey('Lokaal') | Should -BeFalse
+        }
+    }
+
+    It 'start toch, met een waarschuwing, als een credential ontbreekt' {
+        Mock Get-LFHostCredential -ModuleName LabForge { throw 'Geen credential' }
+        Start-LFGui -WarningVariable w -WarningAction SilentlyContinue
+        $w | Should -Not -BeNullOrEmpty
+        Should -Invoke Start-PodeServer -ModuleName LabForge -Times 1 -Exactly
     }
 
     It 'geeft een duidelijke fout als Pode ontbreekt' {

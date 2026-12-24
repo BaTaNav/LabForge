@@ -628,3 +628,34 @@ Het manifest wordt **vóór** de aanmaak geschreven (`Planned`), dus elke resour
 ### Problemen onderweg
 - `Install-Module Pode.Web` gaf 0.8.3; 1.0 is enkel prerelease → code aangepast naar 0.8.3.
 - `Use-PodeWebTemplates`: "Cannot bind argument to parameter 'Path' because it is null". Oorzaak: `Import-Module` vanuit een module laadt Pode.Web **genest** in LabForge; Pode.Web vindt zijn eigen map dan niet via `Get-Module`. Opgelost met `Import-Module -Global`.
+
+---
+
+## 2026-12-24 — GUI: pagina Uitrollen
+
+### Flow
+1. Formulier: template, host, aantal studenten **of** klaslijst (CSV-upload), scheidingsteken, sessie-id (optioneel).
+2. **Pre-checks uitvoeren** → `Test-LFHost`; resultaat in een tabel.
+3. **Uitrollen** → enkel na geslaagde pre-checks; start `Start-LFLabSession` als **Pode-task** op de achtergrond.
+4. Tabel met alle uitrollen (Bezig / Deployed / PartiallyDeployed / Fout), ververst automatisch.
+
+### Keuzes
+| Probleem | Keuze | Waarom |
+|---|---|---|
+| De vault vraagt een wachtwoord; Pode-runspaces hebben geen console | `Start-LFGui` haalt de host-credentials **één keer bij de start** op (in de console) en bewaart ze in Pode-state | Enkel in het geheugen, nooit op schijf; geen wachtwoord in de GUI nodig |
+| Een uitrol duurt minuten; een webaanvraag kan time-outen | Uitrol als **Pode-task** op de achtergrond, status via state + tabel | Knop antwoordt meteen; pagina blijft bruikbaar |
+| Pre-checks in de GUI vs. in `Start-LFLabSession` | Beide | GUI toont ze vooraf aan de leerkracht; `Start-LFLabSession` controleert opnieuw vlak vóór de uitrol |
+| Na een uitrol | Pre-checks moeten opnieuw | Een volgende uitrol start nooit op basis van oude pre-checks |
+
+GUI-pagina's gebruiken enkel publieke functies (`Get-LFTemplate`, `Import-LFClassList`, `Test-LFHost`, `Start-LFLabSession`); de Pester-test op de pagina's bewaakt dat.
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| Pre-checks `ethical-hacking`, 1 student | Images en Geheugen Error; Uitrollen geweigerd |
+| Pre-checks `alpine-test`, 2 studenten, sessie GUI1 | Alle checks OK |
+| Uitrollen vanuit de GUI | Tabel: GUI1 Bezig → Deployed (2/2 OK) |
+| Controle via CLI (`Get-LFLabSession`) | student01 en student02 Running met IP; daarna `Remove-LFLabSession`: 6 resources verwijderd |
+| Pester: credentials enkel voor hosts op afstand, start met waarschuwing zonder credential, pagina's enkel publieke functies | Geslaagd |
+![Pre-checks ethical-hacking: Images en Geheugen Error](img/gui-precheck-fout.png)
+![Uitrol GUI1: Deployed 2/2 OK](img/gui-uitrollen.png)

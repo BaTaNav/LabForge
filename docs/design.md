@@ -599,3 +599,32 @@ Het manifest wordt **vóór** de aanmaak geschreven (`Planned`), dus elke resour
 
 ### Vaststelling
 - Een remote opdracht loopt op de host verder als de client wegvalt → na een crash even wachten vóór opruimen, of opruimen herhalen.
+
+---
+
+## 2026-12-24 — GUI: Pode.Web-server opzetten
+
+### Versiekeuze Pode.Web
+| Versie | Status | Opmerking |
+|---|---|---|
+| 0.8.3 | Stabiel (PowerShell Gallery) | Volledige documentatie; `Set-PodeWebHomePage -Layouts` |
+| 1.0.0-rc1 | Prerelease | Andere API (`Add-PodeWebPage -HomePage -Content`); kan nog wijzigen |
+
+**Weerhouden:** 0.8.3 (met Pode 2.14.2).
+**Waarom:** stabiel en volledig gedocumenteerd; een prerelease kan nog brekende wijzigingen krijgen vóór de demo.
+
+### Ontwerp
+- `Start-LFGui` (publiek): controleert of Pode (2.8+) en Pode.Web (0.8.3+) geïnstalleerd zijn (anders fout met installatie-instructie), en start de server met de pagina's uit `GUI/Pages/`.
+- **GUI bevat geen logica:** pagina-code draait in Pode-runspaces; daar laadt `Import-PodeModule` de LabForge-module → enkel **publieke** functies beschikbaar. Een Pester-test parseert alle pagina's en controleert dat elke `*-LF*`-aanroep een geëxporteerde functie is.
+- **Standaard enkel lokaal:** `-Address localhost`; een ander adres geeft een waarschuwing (geen aanmelding).
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| `Start-LFGui`, http://localhost:8085, knop "Toon versie" | Toast met de LabForge-versie (module-functie vanuit Pode-runspace) |
+| Vanaf gsm op hetzelfde netwerk naar `http://<ip-laptop>:8085` | Niet bereikbaar |
+| Pester: start op localhost:8085, fout bij ontbrekende/te oude Pode(.Web), waarschuwing bij ander adres, poort < 1024 geweigerd, pagina's enkel publieke functies | Geslaagd |
+
+### Problemen onderweg
+- `Install-Module Pode.Web` gaf 0.8.3; 1.0 is enkel prerelease → code aangepast naar 0.8.3.
+- `Use-PodeWebTemplates`: "Cannot bind argument to parameter 'Path' because it is null". Oorzaak: `Import-Module` vanuit een module laadt Pode.Web **genest** in LabForge; Pode.Web vindt zijn eigen map dan niet via `Get-Module`. Opgelost met `Import-Module -Global`.

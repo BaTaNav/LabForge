@@ -26,6 +26,10 @@ Met `-WhatIf` op `Start-LFLabSession` schreef `Add-Content` in `Write-LFLog` nie
 PowerShell op Windows voegt `\r\n` toe als je een string naar een extern programma pipet. Bij `chpasswd` zou het wachtwoord dan een onzichtbare `\r` bevatten.
 → Aan Linux-kant verwijderen: `tr -d '\r' | chpasswd`.
 
+**`Import-Module` vanuit een module laadt genest**
+Een module die `Import-Module` aanroept, laadt die module standaard in haar eigen sessiestatus (genest), niet globaal. Code die zichzelf zoekt via `Get-Module` (zoals Pode.Web) vindt zich dan niet.
+→ `Import-Module -Global`.
+
 ### Remoting
 
 **Remoting voegt eigenschappen toe**

@@ -530,3 +530,72 @@ Bijhouden welke resources bij een sessie horen, zodat opruimen en crash-herstel 
 - Onder `Set-StrictMode -Version Latest` geeft `$lijst.Eigenschap` een fout als de lijst leeg is → `ForEach-Object <Eigenschap>` gebruikt.
 - Pester-test toonde dat de core VM's van een andere sessie meenam als de provider niet filtert → extra filter in de core.
 - Een gestopte VM zonder IP toonde `Off ()`: na remoting is een lege waarde geen echte `$null` meer → eerst naar tekst omzetten.
+
+---
+
+## 2026-12-23 — Remove-LFLabSession (opruimen)
+
+### Ontwerp
+1. Sessie zoeken via **manifest én Notes-scan** → ook een sessie zonder manifest (na crash) wordt gevonden.
+2. Bevestiging: `ConfirmImpact = 'High'`; `-WhatIf` toont enkel wat zou gebeuren.
+3. Manifest → `Removing`.
+4. Provider (`Remove-LFHyperVLab`), volgorde: VM's stoppen → verwijderen → schijven → netwerken (switch, DHCP-scope, NAT) → achtergebleven scopes/mappings (herkend aan de markering in de scope-beschrijving).
+5. Alles weg → sessiemap (met manifest) en lokale toegangsfiches verwijderd; sessie-id opnieuw bruikbaar. Bleef er iets staan → manifest blijft op `Removing`, schijven van die student blijven staan, opnieuw proberen kan.
+
+**Veiligheid:** enkel exact `^LabForge;session=<id>;student=<id>$` (sessie-id geëscaped). Een VM zonder Notes wordt enkel verwijderd als zijn naam in het manifest van deze sessie staat **én** al zijn schijven in de sessiemap liggen (zie crash-herstel).
+
+### Getest op LF-HV01
+| Test | Resultaat |
+|---|---|
+| Half kapotte sessie DEMO3 (student01 draait, student02 gestopt, VM student03 weg) | Get-LFLabSession: Running / Stopped / Error "VM ontbreekt" |
+| `-WhatIf` | "Sessie DEMO3 verwijderen (2 VM's, 3 netwerken, schijven en manifest)"; niets verwijderd |
+| Lokvogels: `LF-DEMO3-student01-alpine-kopie` (geen Notes) en `LF-DEMO30-student01-alpine` (Notes van sessie DEMO30) | Beide **bleven staan** |
+| Opruimen met bevestiging | 2 VM's, 3 schijfmappen (ook student03), 3 netwerken verwijderd; geen switches, scopes, mappings of sessiemap meer |
+| Sessie-id DEMO3 opnieuw gebruikt | Uitrol OK, daarna `-Confirm:$false`: Removed (3 resources), toegangsfiches mee verwijderd |
+
+---
+
+## 2026-12-23 — Crash-herstel
+
+### Analyse: wat kan na een crash blijven hangen?
+| Resource | Markering | Teruggevonden via |
+|---|---|---|
+| Switch | Notes, meteen bij aanmaak | Notes-scan |
+| DHCP-scope | Beschrijving, meteen bij aanmaak | Scope-beschrijving |
+| NAT-mapping | via subnet van de scope | Scope / switch |
+| Schijven | in de sessiemap | Sessiemap |
+| VM | Notes pas één regel na `New-VM` | Notes-scan, of **manifest** (naam + schijven in sessiemap) als de crash precies daartussen viel |
+
+Het manifest wordt **vóór** de aanmaak geschreven (`Planned`), dus elke resource die kan bestaan, staat erin.
+
+### Test 1 — Ctrl+C (sessie CRASH1, 3 studenten), vroeg afgebroken
+| | Manifest | Op de host |
+|---|---|---|
+| student01, student02 | alles `Planned` | niets (wachtten op de netwerk-mutex) |
+| student03 | alles `Planned` | switch + DHCP-scope + 1 NAT-mapping **bestonden wel** |
+| Sessie | `Deploying` | sessiemap aanwezig |
+
+→ Crash viel tussen het aanmaken van het netwerk en de manifest-update. Remove vond het netwerk via de Notes-scan; daarna alles leeg.
+
+![CRASH1](img/crash1.png)
+
+### Test 2 — Venster gesloten (sessie CRASH2, 3 studenten), 2 min gewacht
+| Student | Manifest | Op de host |
+|---|---|---|
+| student01 | alles `Planned` | switch + scope + mapping, geen VM |
+| student02 | alles `Created` | VM draait (eindstatus nooit geschreven) |
+| student03 | netwerk `Created`, VM `Planned` | VM draait |
+
+→ Na het sluiten van het venster liep de remote opdracht op de host verder; het manifest bleef achter op de werkelijkheid. Remove vond **7 resources** (2 VM's, 2 schijfmappen, 3 netwerken — ook het netwerk van student01 dat volgens het manifest niet bestond); daarna alles leeg.
+
+![CRASH2 status](img/crash2-status.png)
+![CRASH2 manifest vs host](img/crash2-manifest-vs-host.png)
+![CRASH2 opgeruimd](img/crash2-opgeruimd.png)
+
+### Besluit
+- Het manifest alleen is na een crash **niet** betrouwbaar (loopt achter); de Notes-scan alleen ziet geen VM zonder markering. **Samen** vinden ze alles terug.
+- De sessie- en studentstatus `Deploying` toont meteen dat een uitrol nooit afgerond werd.
+- Het geval "VM zonder Notes" (`Via = Manifest`) kwam in de servertests niet voor (crash moet precies tussen `New-VM` en `Set-VM -Notes` vallen); dit pad is aangetoond met Pester (3 tests: wel verwijderd als naam + schijven kloppen, niet als de schijf elders ligt of de naam niet in het manifest staat).
+
+### Vaststelling
+- Een remote opdracht loopt op de host verder als de client wegvalt → na een crash even wachten vóór opruimen, of opruimen herhalen.

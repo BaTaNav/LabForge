@@ -3,7 +3,7 @@ function Start-LFGui {
     .SYNOPSIS
         Start de webinterface van LabForge (Pode.Web).
     .DESCRIPTION
-        Controleert of Pode (2.12+) en Pode.Web (1.0+) geïnstalleerd zijn en start een Pode-server
+        Controleert of "Pode (2.8+) en Pode.Web (0.8.3+)" geïnstalleerd zijn en start een Pode-server
         met de pagina's uit GUI/Pages. De pagina's draaien in Pode-runspaces waarin enkel de
         publieke LabForge-functies beschikbaar zijn (via Import-PodeModule): de GUI bevat zelf
         geen logica. Standaard enkel bereikbaar via localhost. Stoppen met Ctrl+C.
@@ -29,8 +29,8 @@ function Start-LFGui {
 
     # Vereiste modules
     $requirements = @(
-        @{ Name = 'Pode'; Version = [version]'2.12.0' }
-        @{ Name = 'Pode.Web'; Version = [version]'1.0.0' }
+        @{ Name = 'Pode'; Version = [version]'2.8.0' }
+        @{ Name = 'Pode.Web'; Version = [version]'0.8.3' }
     )
     foreach ($req in $requirements) {
         $found = Get-Module -ListAvailable -Name $req.Name | Sort-Object Version -Descending | Select-Object -First 1
@@ -43,7 +43,9 @@ function Start-LFGui {
         Write-Warning "De GUI is bereikbaar vanaf het netwerk op ${Address}:$Port, zonder aanmelding."
     }
 
-    Import-Module -Name Pode, Pode.Web -ErrorAction Stop
+    # -Global: anders worden Pode en Pode.Web geneste modules van LabForge,
+    # en vindt Pode.Web zijn eigen templatemap niet (Get-Module Pode.Web geeft dan niets)
+    Import-Module -Name Pode, Pode.Web -Global -ErrorAction Stop
 
     # Script-variabelen: de server-scriptblock hieronder hoort bij de module en kan ze lezen
     $script:LFGuiAddress = $Address

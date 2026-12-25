@@ -72,6 +72,8 @@ function Start-LFGui {
 
     Start-PodeServer -ScriptBlock {
         Add-PodeEndpoint -Address $script:LFGuiAddress -Port $script:LFGuiPort -Protocol Http
+        # Volledige fouten (met details) naar de console van de GUI, niet naar de browser
+        New-PodeLoggingMethod -Terminal | Enable-PodeErrorLogging
 
         # Enkel de publieke LabForge-functies in de Pode-runspaces
         Import-PodeModule -Path $script:LFGuiManifest
@@ -82,6 +84,7 @@ function Start-LFGui {
         Set-PodeState -Name 'LFDeployments' -Value ([hashtable]::Synchronized(@{})) | Out-Null
 
         Use-PodeWebTemplates -Title 'LabForge' -Theme Dark
+
 
         foreach ($page in Get-ChildItem -Path $script:LFGuiPages -Filter '*.ps1' | Sort-Object Name) {
             . $page.FullName

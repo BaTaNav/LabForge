@@ -27,6 +27,9 @@ function Start-LFLabSession {
         Id van de sessie (letters, cijfers, koppelteken; max. 20). Standaard S<datum>-<tijd>.
     .PARAMETER Credential
         Credential voor de host. Zonder deze parameter wordt hij uit de vault gehaald.
+    .PARAMETER ProgressState
+        Optioneel: gesynchroniseerde hashtable ([hashtable]::Synchronized(@{})) die per student
+        de voortgang bijhoudt (Wachtend, Bezig, OK, Error). Gebruikt door de GUI.
     .EXAMPLE
         Start-LFLabSession -HostName LF-HV01 -TemplateName ethical-hacking -StudentCount 10
 
@@ -66,7 +69,9 @@ function Start-LFLabSession {
         [ValidatePattern('^[A-Za-z0-9-]{1,20}$')]
         [string]$SessionId = ('S{0:yyyyMMdd-HHmmss}' -f (Get-Date)),
 
-        [pscredential]$Credential
+        [pscredential]$Credential,
+
+        [hashtable]$ProgressState
     )
 
     # 1. Config, host en template
@@ -130,8 +135,8 @@ function Start-LFLabSession {
     # 8. Parallelle uitrol
     $results = @(Invoke-LFParallelDeployment -HostConfig $hostConfig -Provider $provider -SessionId $SessionId `
             -Template $template -Students $students -PortAssignments $portAssignments `
-            -PasswordLength $config.PasswordLength -ThrottleLimit $config.ThrottleLimit -Credential $Credential)
-
+            -PasswordLength $config.PasswordLength -ThrottleLimit $config.ThrottleLimit -Credential $Credential `
+            -ProgressState $ProgressState)
     # Naam uit de klaslijst toevoegen (voor de toegangsfiches)
     foreach ($r in $results) {
         $student = $students | Where-Object StudentId -eq $r.StudentId

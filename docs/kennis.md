@@ -87,3 +87,10 @@ Voor het manifest werkt een mock niet goed (de merge-logica draait in het script
 - WinNAT capabilities and limitations: https://techcommunity.microsoft.com/blog/virtualization/windows-nat-winnat----capabilities-and-limitations/382303
 - Pester – Mocking: https://pester.dev/docs/usage/mocking
 - Pester – TestDrive: https://pester.dev/docs/usage/testdrive
+
+---
+
+## 2026-12-25 — GUI: voortgang & status per student
+
+- **`$using:` met een hashtable in `ForEach-Object -Parallel`** ...
+- **Nieuwe publieke functie = ook `FunctionsToExport` in de psd1.** ...

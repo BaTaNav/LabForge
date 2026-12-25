@@ -659,3 +659,33 @@ GUI-pagina's gebruiken enkel publieke functies (`Get-LFTemplate`, `Import-LFClas
 | Pester: credentials enkel voor hosts op afstand, start met waarschuwing zonder credential, pagina's enkel publieke functies | Geslaagd |
 ![Pre-checks ethical-hacking: Images en Geheugen Error](img/gui-precheck-fout.png)
 ![Uitrol GUI1: Deployed 2/2 OK](img/gui-uitrollen.png)
+
+---
+
+## 2026-12-25 — GUI: voortgang & status per student
+
+### Wat
+- **Voortgang tijdens de uitrol:** per student Wachtend → Bezig → OK/Fout, en een voortgangsbalk per uitrol (`■■■■□□□□□□ 2/5`). Tabellen verversen elke 10 s.
+- **Pagina Status:** overzicht van alle sessies op een host, of per student status, machines en IP's (`Get-LFLabSession`).
+- **Duidelijke foutmeldingen:** `ConvertTo-LFErrorMessage` maakt van een fout één korte zin; bekende WinRM-fouten krijgen uitleg. De volledige fout gaat naar de console van de GUI (Pode error log), niet naar de browser.
+
+### Keuzes
+| Probleem | Keuze | Waarom |
+|---|---|---|
+| Voortgang zit in parallelle runspaces | Optionele parameter `-ProgressState` (gesynchroniseerde hashtable) op `Start-LFLabSession`; elke runspace vervangt enkel het object van zijn eigen student | Thread-safe, geen extra remoting; de CLI werkt ongewijzigd |
+| Tabel leest terwijl runspaces schrijven | Kopie van de voortgang onder lock (`Monitor` op `SyncRoot`) | Geen "collection was modified"-fouten |
+| Voortgangsbalk | Tekstbalk in de tabel in plaats van een apart element | Werkt ook met meerdere uitrollen tegelijk |
+| Foutmeldingen | Publieke functie `ConvertTo-LFErrorMessage` | Herbruikbaar in alle pagina's en testbaar met Pester; pre-check-meldingen blijven volledig |
+| Knoptekst "Submit" | Niet aangepast | Pode.Web 0.8.3 heeft hiervoor geen parameter in de documentatie |
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| Pester (198 tests), o.a. `ConvertTo-LFErrorMessage` en de parameter `ProgressState` | Geslaagd |
+| Uitrol GUI2 (3 studenten) vanuit de GUI | Per student Wachtend → Bezig → OK; balk 0/3 → 3/3; Deployed |
+| Status zonder sessie-id | Overzicht met GUI2 |
+| Status GUI2 | 3 studenten Draait, met IP |
+| Status van een onbestaande sessie | Korte foutmelding, geen stacktrace |
+
+![Voortgang tijdens de uitrol](img/gui-voortgang.png)
+![Status per student](img/gui-status.png)

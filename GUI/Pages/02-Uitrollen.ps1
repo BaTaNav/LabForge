@@ -1,6 +1,7 @@
 # Pagina Uitrollen (Pode.Web 0.8.3).
 # Regel: enkel publieke LabForge-functies (gecontroleerd door Tests/Start-LFGui.Tests.ps1).
-# Flow: formulier -> pre-checks (Test-LFHost) -> knop Uitrollen -> Start-LFLabSession als Pode-task.
+# Flow: formulier -> pre-checks (Test-LFHost) -> Uitrollen -> Start-LFLabSession als Pode-task,
+# met voortgang per student via -ProgressState.
 
 # Achtergrondtaak: een uitrol duurt minuten, langer dan een webaanvraag mag duren
 Add-PodeTask -Name 'LFDeploy' -ScriptBlock {
@@ -9,9 +10,10 @@ Add-PodeTask -Name 'LFDeploy' -ScriptBlock {
     $deployment = (Get-PodeState -Name 'LFDeployments')[$Request.SessionId]
     try {
         $params = @{
-            HostName     = $Request.HostName
-            TemplateName = $Request.TemplateName
-            SessionId    = $Request.SessionId
+            HostName      = $Request.HostName
+            TemplateName  = $Request.TemplateName
+            SessionId     = $Request.SessionId
+            ProgressState = $deployment.Progress
         }
         $credential = (Get-PodeState -Name 'LFCredentials')[$Request.HostName]
         if ($credential) { $params.Credential = $credential }
@@ -24,15 +26,18 @@ Add-PodeTask -Name 'LFDeploy' -ScriptBlock {
         }
 
         $result = Start-LFLabSession @params
-        $ok = @($result.Students | Where-Object Status -eq 'OK').Count
+        $all = @($result.Students)
+        $failed = @($all | Where-Object Status -ne 'OK')
         $deployment.Status = $result.Status
-        $deployment.Summary = "$ok/$(@($result.Students).Count) OK"
-        $deployment.Message = (@($result.Students | Where-Object Status -ne 'OK' |
-                ForEach-Object { "$($_.StudentId): $($_.Reason)" }) -join '; ')
+        $deployment.Summary = "$($all.Count - $failed.Count)/$($all.Count) OK"
+        $deployment.Message = (@($failed | ForEach-Object {
+                    "$($_.StudentId): $(ConvertTo-LFErrorMessage -InputObject $_.Reason -MaxLength 120)"
+                }) -join '; ')
     }
     catch {
         $deployment.Status = 'Fout'
-        $deployment.Message = $_.Exception.Message
+        $deployment.Message = ConvertTo-LFErrorMessage -InputObject $_
+        Write-PodeErrorLog -ErrorRecord $_
     }
     finally {
         $deployment.EndedAt = Get-Date
@@ -105,9 +110,10 @@ Add-PodeWebPage -Name 'Uitrollen' -Icon 'rocket-launch' -Layouts @(
                 }
             }
             catch {
+                Write-PodeErrorLog -ErrorRecord $_
                 Remove-PodeState -Name 'LFPrecheck' | Out-Null
                 Sync-PodeWebTable -Name 'Pre-checks'
-                Show-PodeWebToast -Message "Fout: $($_.Exception.Message)"
+                Show-PodeWebToast -Message "Fout: $(ConvertTo-LFErrorMessage -InputObject $_)"
             }
         } -Content @(
             New-PodeWebSelect -Name 'Template' -Options $templateNames
@@ -152,6 +158,7 @@ Add-PodeWebPage -Name 'Uitrollen' -Icon 'rocket-launch' -Layouts @(
                     Message   = $null
                     StartedAt = Get-Date
                     EndedAt   = $null
+                    Progress  = [hashtable]::Synchronized(@{})   # gevuld door Start-LFLabSession
                 })
 
             Invoke-PodeTask -Name 'LFDeploy' -ArgumentList @{ Request = $request } | Out-Null
@@ -160,24 +167,62 @@ Add-PodeWebPage -Name 'Uitrollen' -Icon 'rocket-launch' -Layouts @(
             Remove-PodeState -Name 'LFPrecheck' | Out-Null
             Sync-PodeWebTable -Name 'Pre-checks'
             Sync-PodeWebTable -Name 'Uitrollen'
+            Sync-PodeWebTable -Name 'Studenten'
             Show-PodeWebToast -Message "Uitrol van sessie $($request.SessionId) gestart."
         }
     )
 
     New-PodeWebCard -Name 'Uitrollen' -Content @(
-        New-PodeWebTable -Name 'Uitrollen' -AutoRefresh -ScriptBlock {
+        # Ververst beide tabellen elke 10 seconden
+        New-PodeWebTimer -Name 'Verversen' -Interval 10 -ScriptBlock {
+            Sync-PodeWebTable -Name 'Uitrollen'
+            Sync-PodeWebTable -Name 'Studenten'
+        }
+        New-PodeWebTable -Name 'Uitrollen' -ScriptBlock {
             $deployments = Get-PodeState -Name 'LFDeployments'
             foreach ($d in @($deployments.Values) | Sort-Object { $_.StartedAt } -Descending) {
+                # Kopie van de voortgang, onder lock (de runspaces schrijven tegelijk)
+                $progress = $d.Progress
+                [System.Threading.Monitor]::Enter($progress.SyncRoot)
+                try { $items = @($progress.Values) } finally { [System.Threading.Monitor]::Exit($progress.SyncRoot) }
+
+                $total = [int]$d.Students
+                $done = @($items | Where-Object { $_.Status -notin @('Wachtend', 'Bezig') }).Count
+                $filled = [int][math]::Floor(10 * $done / [math]::Max($total, 1))
+
                 [ordered]@{
                     Sessie    = $d.SessionId
                     Host      = $d.HostName
                     Template  = $d.Template
-                    Studenten = $d.Students
                     Status    = $d.Status
+                    Voortgang = ('■' * $filled) + ('□' * (10 - $filled)) + " $done/$total"
                     Resultaat = $d.Summary
                     Gestart   = $d.StartedAt.ToString('HH:mm:ss')
                     Klaar     = if ($d.EndedAt) { $d.EndedAt.ToString('HH:mm:ss') } else { '' }
                     Melding   = $d.Message
+                }
+            }
+        }
+    )
+
+    New-PodeWebCard -Name 'Voortgang per student' -Content @(
+        New-PodeWebTable -Name 'Studenten' -ScriptBlock {
+            $statusText = @{ Wachtend = 'Wachtend'; Bezig = 'Bezig...'; OK = 'OK'; Error = 'Fout'; RolledBack = 'Fout (opgeruimd)' }
+            $deployments = Get-PodeState -Name 'LFDeployments'
+            foreach ($d in @($deployments.Values) | Sort-Object { $_.StartedAt } -Descending) {
+                $progress = $d.Progress
+                [System.Threading.Monitor]::Enter($progress.SyncRoot)
+                try { $items = @($progress.Values) } finally { [System.Threading.Monitor]::Exit($progress.SyncRoot) }
+
+                foreach ($p in $items | Sort-Object Index) {
+                    $status = "$($p.Status)"
+                    [ordered]@{
+                        Sessie  = $d.SessionId
+                        Student = $p.StudentId
+                        Status  = if ($statusText.ContainsKey($status)) { $statusText[$status] } else { $status }
+                        Duur    = if ($null -ne $p.DurationSeconds) { "$([math]::Round($p.DurationSeconds)) s" } else { '' }
+                        Melding = if ($p.Reason) { ConvertTo-LFErrorMessage -InputObject $p.Reason -MaxLength 150 } else { '' }
+                    }
                 }
             }
         }

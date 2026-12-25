@@ -8,6 +8,8 @@ function Invoke-LFParallelDeployment {
         module en roept Invoke-LFStudentDeployment aan: een fout bij één student stopt de
         rest niet. Resultaat per student in de volgorde van de klaslijst, met het wachtwoord
         als SecureString (voor de toegangsfiches).
+        Met -ProgressState schrijft elke runspace de voortgang van zijn student in een
+        gesynchroniseerde hashtable (Wachtend -> Bezig -> OK/Error), bv. voor de GUI.
     .PARAMETER HostConfig
         Hostobject uit de config.
     .PARAMETER Provider
@@ -26,6 +28,9 @@ function Invoke-LFParallelDeployment {
         Maximum aantal studenten tegelijk (uit de config).
     .PARAMETER Credential
         Credential voor de host.
+    .PARAMETER ProgressState
+        Optioneel: gesynchroniseerde hashtable ([hashtable]::Synchronized(@{})) waarin per
+        StudentId de voortgang komt (StudentId, Index, Status, Reason, DurationSeconds).
     .EXAMPLE
         Invoke-LFParallelDeployment -HostConfig $h -Provider $p -SessionId S1 -Template $t -Students $s -PortAssignments $ports -ThrottleLimit 5 -Credential $cred
     #>
@@ -40,7 +45,8 @@ function Invoke-LFParallelDeployment {
         [Parameter(Mandatory)][object[]]$PortAssignments,
         [ValidateRange(12, 128)][int]$PasswordLength = 16,
         [ValidateRange(1, 64)][int]$ThrottleLimit = 5,
-        [pscredential]$Credential
+        [pscredential]$Credential,
+        [hashtable]$ProgressState
     )
 
     # 1. Werk per student voorbereiden (poorten + wachtwoord), vóór er iets aangemaakt wordt
@@ -74,12 +80,32 @@ function Invoke-LFParallelDeployment {
     Set-LFSessionManifest -HostConfig $HostConfig -SessionId $SessionId -Status Deploying -Template $Template.name `
         -Provider $Provider.name -Students @($Students.StudentId) -Credential $Credential
 
+    # Voortgang: alle studenten op Wachtend
+    if ($null -ne $ProgressState) {
+        foreach ($job in $jobs) {
+            $id = $job.Parameters.Student.StudentId
+            $ProgressState[$id] = [pscustomobject]@{
+                StudentId = $id; Index = $job.Index; Status = 'Wachtend'; Reason = $null; DurationSeconds = $null
+            }
+        }
+    }
+
     # 2. Parallel uitrollen; elke runspace laadt de module zelf
     $moduleManifest = Join-Path $script:LFModuleRoot 'LabForge.psd1'
     $providerObject = $Provider
 
     $results = $jobs | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
         $job = $_
+        $progress = $using:ProgressState   # zelfde object (referentie), thread-safe via Synchronized
+        $studentId = $job.Parameters.Student.StudentId
+
+        # Elke runspace vervangt enkel het object van zijn eigen student
+        if ($null -ne $progress) {
+            $progress[$studentId] = [pscustomobject]@{
+                StudentId = $studentId; Index = $job.Index; Status = 'Bezig'; Reason = $null; DurationSeconds = $null
+            }
+        }
+
         try {
             Import-Module $using:moduleManifest -ErrorAction Stop
             $result = & (Get-Module LabForge) {
@@ -89,13 +115,21 @@ function Invoke-LFParallelDeployment {
         }
         catch {
             $result = [pscustomobject]@{
-                StudentId       = $job.Parameters.Student.StudentId
+                StudentId       = $studentId
                 Status          = 'Error'
                 Reason          = "Runspace: $($_.Exception.Message)"
                 Lab             = $null
                 DurationSeconds = 0
             }
         }
+
+        if ($null -ne $progress) {
+            $progress[$studentId] = [pscustomobject]@{
+                StudentId = $studentId; Index = $job.Index; Status = $result.Status
+                Reason = $result.Reason; DurationSeconds = $result.DurationSeconds
+            }
+        }
+
         $result | Add-Member -NotePropertyMembers @{ Index = $job.Index; Password = $job.Parameters.Password } -PassThru
     }
 
@@ -112,12 +146,11 @@ function Invoke-LFParallelDeployment {
 
     $ok = @($results | Where-Object Status -eq 'OK').Count
     Write-LFLog -Message "Uitrol $SessionId klaar: $ok/$($results.Count) OK." -Level Info
-    
+
     # Eindstatus van de sessie
     $failed = @($results | Where-Object Status -eq 'Error').Count
     $sessionStatus = if ($failed -eq 0) { 'Deployed' } elseif ($failed -eq $results.Count) { 'Failed' } else { 'PartiallyDeployed' }
     Set-LFSessionManifest -HostConfig $HostConfig -SessionId $SessionId -Status $sessionStatus -Credential $Credential
-    
-    
+
     $results
 }

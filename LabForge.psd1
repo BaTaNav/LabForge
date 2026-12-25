@@ -9,7 +9,20 @@
 
     # Wordt automatisch aangevuld door LabForge.psm1 (Export-ModuleMember),
     # maar hier expliciet houden voor snelle discovery.
-    FunctionsToExport    = @('Get-LFVersion', 'Get-LFTemplate', 'Test-LFTemplate', 'Import-LFClassList', 'Set-LFHostCredential', 'Test-LFHost', 'Start-LFLabSession', 'Export-LFAccessList','Get-LFLabSession','Remove-LFLabSession', 'Start-LFGui')
+        FunctionsToExport = @(
+        'ConvertTo-LFErrorMessage'
+        'Export-LFAccessList'
+        'Get-LFLabSession'
+        'Get-LFTemplate'
+        'Get-LFVersion'
+        'Import-LFClassList'
+        'Remove-LFLabSession'
+        'Set-LFHostCredential'
+        'Start-LFGui'
+        'Start-LFLabSession'
+        'Test-LFHost'
+        'Test-LFTemplate'
+    )
     CmdletsToExport      = @()
     VariablesToExport    = @()
     AliasesToExport      = @()

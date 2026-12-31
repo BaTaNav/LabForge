@@ -30,6 +30,13 @@ Add-PodeTask -Name 'LFDeploy' -ScriptBlock {
         $failed = @($all | Where-Object Status -ne 'OK')
         $deployment.Status = $result.Status
         $deployment.Summary = "$($all.Count - $failed.Count)/$($all.Count) OK"
+        # Paden van de toegangsfiches (gemaakt door Start-LFLabSession) voor de download
+        if ($result.AccessList) {
+            $deployment.AccessList = @{
+                csv  = $result.AccessList.CsvPath
+                html = $result.AccessList.HtmlPath
+            }
+        }
         $deployment.Message = (@($failed | ForEach-Object {
                     "$($_.StudentId): $(ConvertTo-LFErrorMessage -InputObject $_.Reason -MaxLength 120)"
                 }) -join '; ')
@@ -42,6 +49,25 @@ Add-PodeTask -Name 'LFDeploy' -ScriptBlock {
     finally {
         $deployment.EndedAt = Get-Date
     }
+}
+
+# Download van de toegangsfiches. Enkel bestanden van uitrollen uit deze GUI-sessie:
+# het pad komt uit de state, nooit uit de URL (geen path traversal).
+Add-PodeRoute -Method Get -Path '/toegang/:sessie/:type' -ScriptBlock {
+    $sessionId = $WebEvent.Parameters['sessie']
+    $type = "$($WebEvent.Parameters['type'])".ToLower()
+    $deployment = (Get-PodeState -Name 'LFDeployments')[$sessionId]
+
+    if ($type -notin @('csv', 'html') -or -not $deployment -or -not $deployment.AccessList) {
+        Set-PodeResponseStatus -Code 404
+        return
+    }
+    $path = $deployment.AccessList[$type]
+    if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        Set-PodeResponseStatus -Code 404
+        return
+    }
+    Set-PodeResponseAttachment -Path $path
 }
 
 $templateNames = @(Get-LFTemplate | ForEach-Object name)
@@ -158,6 +184,7 @@ Add-PodeWebPage -Name 'Uitrollen' -Icon 'rocket-launch' -Layouts @(
                     Message   = $null
                     StartedAt = Get-Date
                     EndedAt   = $null
+                    AccessList = $null   # paden toegangsfiches, ingevuld na de uitrol
                     Progress  = [hashtable]::Synchronized(@{})   # gevuld door Start-LFLabSession
                 })
 
@@ -199,10 +226,34 @@ Add-PodeWebPage -Name 'Uitrollen' -Icon 'rocket-launch' -Layouts @(
                     Resultaat = $d.Summary
                     Gestart   = $d.StartedAt.ToString('HH:mm:ss')
                     Klaar     = if ($d.EndedAt) { $d.EndedAt.ToString('HH:mm:ss') } else { '' }
+                    Fiches    = if ($d.AccessList) { 'Ja' } else { '' }
                     Melding   = $d.Message
                 }
             }
         }
+    )
+
+
+    New-PodeWebCard -Name 'Toegangsfiches downloaden' -Content @(
+        New-PodeWebText -Value 'Beschikbaar na een uitrol vanuit deze GUI (kolom Fiches = Ja). De bestanden bevatten wachtwoorden: deel ze enkel met de studenten zelf.'
+        New-PodeWebForm -Name 'DownloadForm' -ScriptBlock {
+            $sessionId = "$($WebEvent.Data['SessieId'])".Trim()
+            $type = "$($WebEvent.Data['Bestand'])".ToLower()
+            $deployment = (Get-PodeState -Name 'LFDeployments')[$sessionId]
+
+            if (-not $deployment) {
+                Show-PodeWebToast -Message "Geen uitrol '$sessionId' gevonden in deze GUI."
+                return
+            }
+            if (-not $deployment.AccessList) {
+                Show-PodeWebToast -Message "Geen toegangsfiches voor sessie $sessionId (uitrol nog bezig, mislukt of al opgeruimd)."
+                return
+            }
+            Move-PodeWebUrl -Url "/toegang/$sessionId/$type"
+        } -Content @(
+            New-PodeWebTextbox -Name 'SessieId' -Placeholder 'Sessie-id'
+            New-PodeWebSelect -Name 'Bestand' -Options 'HTML', 'CSV'
+        )
     )
 
     New-PodeWebCard -Name 'Voortgang per student' -Content @(

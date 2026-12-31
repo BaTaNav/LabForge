@@ -82,6 +82,7 @@ function Start-LFGui {
         Set-PodeState -Name 'LFHosts' -Value $script:LFGuiHosts | Out-Null
         Set-PodeState -Name 'LFCredentials' -Value $script:LFGuiCredentials | Out-Null
         Set-PodeState -Name 'LFDeployments' -Value ([hashtable]::Synchronized(@{})) | Out-Null
+        Set-PodeState -Name 'LFRemovals' -Value ([hashtable]::Synchronized(@{})) | Out-Null
 
         Use-PodeWebTemplates -Title 'LabForge' -Theme Dark
 

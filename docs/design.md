@@ -689,3 +689,36 @@ GUI-pagina's gebruiken enkel publieke functies (`Get-LFTemplate`, `Import-LFClas
 
 ![Voortgang tijdens de uitrol](img/gui-voortgang.png)
 ![Status per student](img/gui-status.png)
+
+
+---
+
+## 2026-12-31 — GUI: opruimen & toegangsfiches downloaden
+
+### Wat
+- **Pagina Opruimen:** in twee stappen. Eerst een sessie controleren (`Get-LFLabSession`) en de lijst tonen van wat verwijderd wordt, daarna pas de knop *Definitief opruimen*. Het opruimen (`Remove-LFLabSession`) draait als Pode-task; de tabel *Opruimacties* toont Bezig → Opgeruimd / Deels opgeruimd / Fout.
+- **Toegangsfiches downloaden:** op de pagina Uitrollen, na een uitrol (kolom *Fiches* = Ja), als HTML of CSV.
+
+### Keuzes
+| Probleem | Keuze | Waarom |
+|---|---|---|
+| Bevestiging vóór opruimen | Twee stappen (controleren → lijst → knop), zelfde patroon als pre-checks → Uitrollen | De leerkracht ziet eerst wat verdwijnt; geen extra Pode.Web-elementen nodig |
+| `Remove-LFLabSession` heeft `ConfirmImpact High` | In de GUI aangeroepen met `-Confirm:$false` | De bevestiging gebeurt al in de GUI; een runspace kan niets vragen |
+| Opruimen duurt lang bij veel VM's | Pode-task, zoals de uitrol | Een webaanvraag mag niet minuten duren |
+| Opruimen tijdens een lopende uitrol | Geweigerd met een melding | Anders verwijdert het opruimen resources die nog aangemaakt worden |
+| Download van bestanden met wachtwoorden | Eigen route `/toegang/:sessie/:type`; het pad komt uit de GUI-state, nooit uit de URL; enkel `csv` of `html` | Geen path traversal: enkel fiches van uitrollen uit deze GUI zijn downloadbaar |
+| Fiches na opruimen | `Remove-LFLabSession` wist de fiches; de GUI zet de download uit | Geen links naar bestanden die niet meer bestaan |
+
+### Bekende beperkingen
+- De download werkt enkel voor uitrollen uit dezelfde GUI-sessie. Na een herstart van de GUI staan de fiches nog in `output/`, maar zijn ze niet meer downloadbaar via de GUI. Bewust: wachtwoorden bestaan enkel op het moment van de uitrol.
+- Pode laadt alle modules uit de terminalsessie in zijn runspaces. Een kapotte module in het profiel (bij mij Terminal-Icons met een beschadigd instellingenbestand) laat de GUI niet starten ("Web RunspacePool failed to load"). Oplossing: die module verwijderen uit de sessie of herstellen.
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| Pester: GUI-tests, o.a. pagina's enkel publieke functies | Geslaagd (8) |
+| Uitrol GUI3 (`alpine-test`, 2 studenten) | Deployed, kolom Fiches = Ja |
+| Download HTML en CSV van GUI3 | Beide bestanden ontvangen |
+| Opruimen GUI3: controleren → lijst → Definitief opruimen | Status Opgeruimd |
+| Download GUI3 na opruimen | Geweigerd |
+| Opruimen van een onbestaande sessie | Korte foutmelding, geen stacktrace |

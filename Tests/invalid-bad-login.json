@@ -1,0 +1,6 @@
+{
+  "name": "invalid-bad-login",
+  "displayName": "Ongeldige login",
+  "network": { "type": "Internal" },
+  "machines": [ { "name": "kali", "cpu": 2, "memoryMB": 2048, "image": "kali-base.vhdx", "loginUser": "Kali; rm -rf" } ]
+}

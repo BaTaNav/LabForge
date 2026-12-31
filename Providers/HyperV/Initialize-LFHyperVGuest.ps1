@@ -5,13 +5,14 @@ function Initialize-LFHyperVGuest {
     .DESCRIPTION
         Draait op de Hyper-V-host en logt via SSH met de LabForge-beheersleutel in op het
         interne IP van elke VM. Daar:
-        1. wordt het root-wachtwoord gezet (via stdin, niet als argument);
+        1. wordt het wachtwoord gezet van de loginUser van die machine (standaard root),
+        via stdin, niet als argument;
         2. worden de SSH-hostkeys vernieuwd, zodat klonen niet dezelfde sleutel delen.
         Werkt voor Linux-images met OpenRC (Alpine) of systemd (bv. Kali).
     .PARAMETER HostConfig
         Hostobject uit de config.
     .PARAMETER Machines
-        Machines met minstens Name en IPAddress.
+    Machines met minstens Name en IPAddress, optioneel LoginUser (standaard root).
     .PARAMETER Password
         Wachtwoord van de student.
     .PARAMETER Credential
@@ -38,7 +39,10 @@ function Initialize-LFHyperVGuest {
         KeyPath        = $KeyPath
         TimeoutSeconds = $TimeoutSeconds
         Password       = $Password   # SecureString blijft versleuteld over remoting
-        Machines       = @($Machines | ForEach-Object { [pscustomobject]@{ Name = $_.Name; IPAddress = $_.IPAddress } })
+        Machines       = @($Machines | ForEach-Object {
+                $loginUser = if ($_.PSObject.Properties['LoginUser'] -and $_.LoginUser) { $_.LoginUser } else { 'root' }
+                [pscustomobject]@{ Name = $_.Name; IPAddress = $_.IPAddress; LoginUser = $loginUser }
+            })
     }
 
     Invoke-LFHostCommand -HostConfig $HostConfig -Credential $Credential -ArgumentList $plan -ScriptBlock {
@@ -71,7 +75,7 @@ function Initialize-LFHyperVGuest {
                 if (-not $up) { throw 'SSH niet bereikbaar met de beheersleutel.' }
 
                 # 2. Wachtwoord via stdin; tr verwijdert de Windows-regeleinde (\r)
-                $out = "root:$plain" | & ssh.exe @sshArgs "tr -d '\r' | chpasswd" 2>&1
+                $out = "$($m.LoginUser):$plain" | & ssh.exe @sshArgs "tr -d '\r' | chpasswd" 2>&1
                 if ($LASTEXITCODE -ne 0) { throw "chpasswd mislukt: $out" }
 
                 # 3. Nieuwe hostkeys; sshd herstarten op de achtergrond zodat deze sessie netjes afsluit

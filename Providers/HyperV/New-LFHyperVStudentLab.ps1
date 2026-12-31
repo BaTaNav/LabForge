@@ -226,7 +226,12 @@ function New-LFHyperVStudentLab {
 
     # 4. Wachtwoord en SSH-hostkeys, enkel voor VM's met een IP (fout = Warning, geen rollback)
     $guest = @()
-    $withIp = @($created | Where-Object IPReady)
+    $withIp = @($created | Where-Object IPReady | ForEach-Object {
+        $name = $_.Name
+        $templateMachine = @($Template.machines) | Where-Object name -eq $name | Select-Object -First 1
+        $loginUser = if ($templateMachine -and $templateMachine.PSObject.Properties['loginUser']) { $templateMachine.loginUser } else { 'root' }
+        [pscustomobject]@{ Name = $name; IPAddress = $_.IPAddress; LoginUser = $loginUser }
+    })
     if ($withIp.Count -gt 0) {
         $guest = @(Initialize-LFHyperVGuest -HostConfig $HostConfig -Machines $withIp -Password $Password -Credential $Credential)
     }

@@ -90,6 +90,26 @@ Describe 'New-LFHyperVStudentLab' {
         $r.Status | Should -Be 'Warning'
     }
 
+        It 'geeft de loginUser uit de template door, standaard root' {
+        $loginTemplate = [pscustomobject]@{
+            name     = 'ethical-hacking'
+            machines = @(
+                [pscustomobject]@{ name = 'kali';   cpu = 2; memoryMB = 2048; image = 'kali-base.vhdx'; loginUser = 'kali' }
+                [pscustomobject]@{ name = 'target'; cpu = 1; memoryMB = 1024; image = 'target-base.vhdx' }
+            )
+        }
+        Mock Invoke-LFHostCommand {
+            [pscustomobject]@{ Name = 'kali';   VMName = 'LF-S1-student01-kali';   VMId = 'x'; IPAddress = '172.30.1.10'; State = 'Running'; IPReady = $true }
+            [pscustomobject]@{ Name = 'target'; VMName = 'LF-S1-student01-target'; VMId = 'y'; IPAddress = '172.30.1.11'; State = 'Running'; IPReady = $true }
+        }
+        $null = New-LFHyperVStudentLab -HostConfig $hostConfig -SessionId 'S1' -Student $student -Template $loginTemplate -Ports 40000, 40001 -Password $password
+        Should -Invoke Initialize-LFHyperVGuest -Times 1 -Exactly -ParameterFilter {
+            $Machines.Count -eq 2 -and
+            ($Machines | Where-Object Name -eq 'kali').LoginUser -eq 'kali' -and
+            ($Machines | Where-Object Name -eq 'target').LoginUser -eq 'root'
+        }
+    }
+
     It 'geeft Status Warning als het wachtwoord niet gezet kon worden' {
         Mock Initialize-LFHyperVGuest {
             foreach ($m in $Machines) {

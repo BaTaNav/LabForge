@@ -22,6 +22,18 @@ Describe 'Initialize-LFHyperVGuest' {
         }
     }
 
+        It 'stuurt de loginUser per machine mee, standaard root' {
+        $withLogin = @(
+            [pscustomobject]@{ Name = 'kali'; IPAddress = '172.30.1.10'; LoginUser = 'kali' }
+            [pscustomobject]@{ Name = 'lab-srv'; IPAddress = '172.30.1.11' }
+        )
+        $null = Initialize-LFHyperVGuest -HostConfig $hostConfig -Machines $withLogin -Password $password
+        Should -Invoke Invoke-LFHostCommand -Times 1 -Exactly -ParameterFilter {
+            $m = $ArgumentList[0].Machines
+            $m[0].LoginUser -eq 'kali' -and $m[1].LoginUser -eq 'root'
+        }
+    }
+
     It 'geeft het wachtwoord door als SecureString' {
         $null = Initialize-LFHyperVGuest -HostConfig $hostConfig -Machines $machines -Password $password
         Should -Invoke Invoke-LFHostCommand -Times 1 -Exactly -ParameterFilter {

@@ -31,6 +31,7 @@
           "cpu":      { "type": "integer", "minimum": 1, "maximum": 16 },
           "memoryMB": { "type": "integer", "minimum": 512, "maximum": 65536 },
           "image":    { "type": "string", "minLength": 1 },
+          "loginUser": { "type": "string", "pattern": "^[a-z_][a-z0-9_-]{0,31}$" },
           "ports": {
             "type": "array",
             "items": {

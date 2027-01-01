@@ -36,6 +36,25 @@ Describe 'Test-LFHyperVHost' {
         ($r.Checks | Where-Object Name -eq 'Geheugen').Status | Should -Be 'Error'
     }
 
+        It 'rekent overhead per VM en reserve voor de host mee (grensgeval)' {
+        # Per student: 4096 + 2048 + 2 x 64 overhead = 6272 MB; 2 studenten + 1024 reserve = 13568 MB
+        $script:facts.FreeMemoryMB = 13568
+        $ok = Test-LFHyperVHost -HostConfig $hostConfig -Template $template -StudentCount 2
+        ($ok.Checks | Where-Object Name -eq 'Geheugen').Status | Should -Be 'OK'
+
+        $script:facts.FreeMemoryMB = 13567
+        $tooLittle = Test-LFHyperVHost -HostConfig $hostConfig -Template $template -StudentCount 2
+        ($tooLittle.Checks | Where-Object Name -eq 'Geheugen').Status | Should -Be 'Error'
+        ($tooLittle.Checks | Where-Object Name -eq 'Geheugen').Message | Should -BeLike '*13568 MB nodig*reserve host*'
+    }
+
+    It 'gebruikt meegegeven overhead en reserve' {
+        $script:facts.FreeMemoryMB = 12288
+        $r = Test-LFHyperVHost -HostConfig $hostConfig -Template $template -StudentCount 2 -MemoryOverheadMB 0 -MemoryReserveMB 0
+        ($r.Checks | Where-Object Name -eq 'Geheugen').Status | Should -Be 'OK'
+    }
+
+
     It 'meldt ontbrekende basis-images' {
         $script:facts.MissingImages = @('kali-base.vhdx')
         $r = Test-LFHyperVHost -HostConfig $hostConfig -Template $template -StudentCount 1

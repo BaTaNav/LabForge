@@ -22,6 +22,10 @@ function Test-LFHyperVHost {
         Geschatte schijfruimte per VM (differencing disk) in GB.
     .PARAMETER MaxVcpuRatio
         Vanaf hoeveel vCPU's per logische processor een warning volgt.
+    .PARAMETER MemoryOverheadMB
+        Extra geheugen dat Hyper-V per VM gebruikt bovenop memoryMB (schaaltest: tot ±40 MB).
+    .PARAMETER MemoryReserveMB
+        Geheugen dat vrij moet blijven voor de host zelf.
     .EXAMPLE
         Test-LFHyperVHost -HostConfig $h -Template $t -StudentCount 10 -Credential $cred
     #>
@@ -34,7 +38,9 @@ function Test-LFHyperVHost {
         [pscredential]$Credential,
         [int[]]$Ports = @(),
         [ValidateRange(1, 1000)][int]$DiskPerVMGB = 2,
-        [ValidateRange(1, 32)][int]$MaxVcpuRatio = 4
+        [ValidateRange(1, 32)][int]$MaxVcpuRatio = 4,
+        [ValidateRange(0, 4096)][int]$MemoryOverheadMB = 64,
+        [ValidateRange(0, 65536)][int]$MemoryReserveMB = 1024
     )
 
     $checks = [System.Collections.Generic.List[pscustomobject]]::new()
@@ -163,14 +169,16 @@ function Test-LFHyperVHost {
             & $addCheck 'Images' 'Error' "Ontbrekende basis-images in $($HostConfig.ImageRoot): $($missing -join ', ')"
         }
 
-        # Geheugen
-        $memPerStudent = ($Template.machines | Measure-Object -Property memoryMB -Sum).Sum
-        $memNeeded = $memPerStudent * $StudentCount
+        # Geheugen: memoryMB + overhead per VM, plus een reserve voor de host
+        $vmCount = @($Template.machines).Count
+        $memPerStudent = ($Template.machines | Measure-Object -Property memoryMB -Sum).Sum + ($vmCount * $MemoryOverheadMB)
+        $memNeeded = ($memPerStudent * $StudentCount) + $MemoryReserveMB
+        $memDetail = "$StudentCount x $memPerStudent MB (incl. $MemoryOverheadMB MB overhead per VM) + $MemoryReserveMB MB reserve host"
         if ($facts.FreeMemoryMB -ge $memNeeded) {
-            & $addCheck 'Geheugen' 'OK' "Geheugen: $memNeeded MB nodig, $($facts.FreeMemoryMB) MB vrij."
+            & $addCheck 'Geheugen' 'OK' "Geheugen: $memNeeded MB nodig ($memDetail), $($facts.FreeMemoryMB) MB vrij."
         }
         else {
-            & $addCheck 'Geheugen' 'Error' "Te weinig geheugen: $memNeeded MB nodig ($StudentCount x $memPerStudent MB), $($facts.FreeMemoryMB) MB vrij."
+            & $addCheck 'Geheugen' 'Error' "Te weinig geheugen: $memNeeded MB nodig ($memDetail), $($facts.FreeMemoryMB) MB vrij."
         }
 
         # CPU (overcommit is normaal bij Hyper-V, daarom enkel een warning)

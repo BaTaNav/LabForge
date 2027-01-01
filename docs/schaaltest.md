@@ -34,7 +34,7 @@ Per run: pre-checks → vrij RAM en schijf meten → `Start-LFLabSession` → 30
 - **Parallel loont:** de tijd per student zakt van 32 s (1 student) naar 12,8 s (10 studenten). Eén student afzonderlijk duurt langer bij meer tegelijk (27 s → ±53 s gemiddeld), omdat 5 uitrollen dezelfde host en schijf delen.
 - **RAM is de beperking:** ±530 MB per student voor een VM van 512 MB, dus tot ±40 MB overhead per VM. Schijf is geen probleem: ±36 MB per student na het opstarten, dankzij differencing disks.
 - **Robuust bij te weinig resources:** te veel studenten worden vooraf geweigerd. Gaat het tijdens de uitrol toch mis, dan faalt enkel die student, met een duidelijke reden.
-- **Verbeterpunt pre-check:** de pre-check rekent met 512 MB per VM en keurde 10 studenten goed, terwijl er maar 9 pasten. Hij houdt geen rekening met de overhead per VM en het RAM dat de host zelf nodig heeft.
+- **Verbeterpunt pre-check (opgelost):** de pre-check rekende met enkel 512 MB per VM en keurde 10 studenten goed, terwijl er maar 9 pasten. Hij rekent nu met `memoryMB` + een overhead per VM (`MemoryOverheadMB`, standaard 64 MB) + een reserve voor de host (`MemoryReserveMB`, standaard 1024 MB), beide instelbaar in de config. Met dezelfde cijfers (6 230 MB vrij): 9 studenten → 9 × 576 + 1 024 = 6 208 MB nodig, OK; 10 studenten → 6 784 MB nodig, geweigerd. Dat komt overeen met wat er echt paste.
 
 ## Doorrekening
 

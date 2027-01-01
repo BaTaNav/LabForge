@@ -77,7 +77,7 @@ Add-PodeWebPage -Name 'Uitrollen' -Icon 'rocket-launch' -Layouts @(
 
     New-PodeWebCard -Name 'Nieuwe uitrol' -Content @(
         New-PodeWebText -Value 'Kies een template en host, en geef een aantal studenten op of upload een klaslijst (CSV met kolommen StudentId en Name).'
-        New-PodeWebForm -Name 'UitrolForm' -ScriptBlock {
+        New-PodeWebForm -Name 'UitrolForm' -SubmitText 'Pre-checks uitvoeren' -ScriptBlock {
             $data = $WebEvent.Data
             try {
                 # Sessie-id: opgegeven of automatisch

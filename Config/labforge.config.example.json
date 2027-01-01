@@ -19,6 +19,8 @@
   },
   "ThrottleLimit": 5,
   "PasswordLength": 14,
+  "MemoryOverheadMB": 64,
+  "MemoryReserveMB": 1024,
   "SecretVault": "LabForge",
   "LogLevel": "Info"
 }

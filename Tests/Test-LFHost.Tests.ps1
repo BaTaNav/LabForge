@@ -55,6 +55,26 @@ Describe 'Test-LFHost' {
         }
     }
 
+        It 'geeft de geheugeninstellingen uit de config door aan de provider' {
+        $config = [pscustomobject]@{
+            Hosts            = @([pscustomobject]@{ Name = 'Local'; ComputerName = 'localhost'; Provider = 'HyperV'; ImageRoot = 'C:\B'; SessionRoot = 'C:\S' })
+            SecretVault      = 'LabForge'
+            MemoryOverheadMB = 100
+            MemoryReserveMB  = 2048
+        }
+        $null = Test-LFHost -HostName 'Local' -Template $template -StudentCount 1 -Config $config
+        Should -Invoke Invoke-LFProvider -ModuleName LabForge -Times 1 -Exactly -ParameterFilter {
+            $Parameters.MemoryOverheadMB -eq 100 -and $Parameters.MemoryReserveMB -eq 2048
+        }
+    }
+
+    It 'laat de standaard van de provider staan als de config niets zegt' {
+        $null = Test-LFHost -HostName 'Local' -Template $template -StudentCount 1
+        Should -Invoke Invoke-LFProvider -ModuleName LabForge -Times 1 -Exactly -ParameterFilter {
+            -not $Parameters.ContainsKey('MemoryOverheadMB') -and -not $Parameters.ContainsKey('MemoryReserveMB')
+        }
+    }
+
     It 'gooit een fout bij een onbekende host' {
         { Test-LFHost -HostName 'Bestaat-niet' -Template $template -StudentCount 1 } |
             Should -Throw '*niet gevonden*'

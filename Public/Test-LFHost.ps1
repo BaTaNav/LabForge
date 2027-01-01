@@ -81,6 +81,11 @@ function Test-LFHost {
     }
     if ($Credential) { $parameters.Credential = $Credential }
 
+        # Geheugeninstellingen uit de config (optioneel; anders de standaard van de provider)
+    foreach ($setting in 'MemoryOverheadMB', 'MemoryReserveMB') {
+        if ($Config.PSObject.Properties[$setting]) { $parameters[$setting] = $Config.$setting }
+    }
+
     $result = Invoke-LFProvider -Provider $provider -Operation Test -Parameters $parameters
 
     if ($result.Passed) {

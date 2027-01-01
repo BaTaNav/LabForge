@@ -722,3 +722,52 @@ GUI-pagina's gebruiken enkel publieke functies (`Get-LFTemplate`, `Import-LFClas
 | Opruimen GUI3: controleren → lijst → Definitief opruimen | Status Opgeruimd |
 | Download GUI3 na opruimen | Geweigerd |
 | Opruimen van een onbestaande sessie | Korte foutmelding, geen stacktrace |
+
+
+---
+
+## 2027-01-01 — Realistische template: Ethical Hacking H7 (Scanning & Enumeration)
+
+Op vraag van de docent: de realistische template minstens één keer volledig uitrollen.
+
+### Wat
+- `ethical-hacking` is nu het labo H7 van het vak Ethical Hacking: **Kali met GUI** (scanstation, RDP + SSH) en **lab-srv** (Ubuntu Server + `lab-srv-setup.sh` van het labo) in een geïsoleerd netwerk per student.
+- Nieuw in het template-schema: **`loginUser` per machine**. LabForge zet het wachtwoord voor die gebruiker en zet de login per machine op de toegangsfiche. Zonder `loginUser`: `root` (zoals voorheen, bv. `alpine-test`).
+- Bouwstappen voor de images: `docs/images-bouwen.md`.
+
+### Keuzes
+| Keuze | Waarom |
+|---|---|
+| Kali met GUI via xrdp (TCP 3389), login `kali` | Studenten gebruiken in de les ook een Kali met GUI; `mstsc` staat al op de fiche |
+| lab-srv: login `student` met sudo | Ubuntu laat root standaard niet met een wachtwoord inloggen via SSH |
+| `lab-srv-setup.sh` in het image, script daarna verwijderd | Studenten krijgen meteen een "server van een collega" zonder het script te zien, zoals het labo vraagt |
+| Metasploitable 2 weggelaten | Optioneel in het labo, en mag volgens het labo nooit achter NAT |
+| Kali 2 GB, lab-srv 1 GB | Past net op LF-HV01 (±3,1 GB per student met overhead) |
+| Build-switch `LF-Build` in de LabForge-NAT (172.30.250.0/24) | WinNAT laat maar één NAT toe; LabForge slaat bezette subnetten over |
+
+### Problemen en oplossingen
+| Probleem | Oorzaak | Oplossing |
+|---|---|---|
+| VM kreeg niet het gereserveerde IP | Ubuntu en Kali sturen standaard een DUID als DHCP client-id; de reservatie werkt op MAC | Netplan `dhcp-identifier: mac`, NetworkManager `ipv4.dhcp-client-id mac` |
+| EH1: Kali "geen IP" | Vast build-IP was in het image blijven staan | Verbinding terug op DHCP met `nmcli con mod` (zonder ze te activeren) |
+| EH1: lab-srv "SSH niet bereikbaar met de beheersleutel" | Root weigerde de sleutel | Sleutel opnieuw geïnstalleerd (`install -o root -m 600`) + `PermitRootLogin prohibit-password`; vóór het afsluiten getest vanaf de host |
+| Kali: "read-only file system" | Bestandssysteem na een harde stop alleen-lezen | Herstart; daarna weer `rw` |
+| EH2: RDP naar Kali faalde | Prebuilt Hyper-V-image van Kali zet xrdp op vsock (Enhanced Session) | In `xrdp.ini` `port=3389` i.p.v. `port=vsock://-1:3389` |
+| SSH-waarschuwing "remote host identification has changed" | Elke VM krijgt nieuwe hostkeys; dezelfde poort werd eerder door een andere VM gebruikt | Verwacht gedrag; oplossen met `ssh-keygen -R "[host]:poort"` (in de handleiding) |
+
+### Getest
+| Test | Resultaat |
+|---|---|
+| Pester: `loginUser` in schema, initialisatie, toegangsfiches (per machine + `-UserName` overschrijft) | Geslaagd |
+| EH1 | Warning: Kali geen IP, lab-srv sleutel geweigerd → images aangepast |
+| EH2 | OK in 48 s, beide machines `GuestReady` |
+| `nmap -sn` vanuit Kali | 3 hosts: gateway, Kali, lab-srv |
+| `nmap -sS -p-` naar lab-srv | 22, 80, 139, 445, 18080 open |
+| `ss -tulpn` op lab-srv | Zelfde diensten + SNMP (UDP 161) |
+| Bron-IP in `journalctl -u ssh` op lab-srv | Echt IP van de student (WinNAT behoudt het bron-IP) → Lab B werkt zoals bedoeld |
+| EH3 (na de xrdp-fix in het image) | RDP naar Kali werkt meteen |
+
+### Bekende beperkingen
+- De gateway van elk studentnetwerk is de Hyper-V-host zelf en is zichtbaar in scans. De host-firewall op die adapters moet nagekeken worden.
+- Ubuntu 26.04 gebruikt; het labo is geschreven voor 24.04. Het setupscript werkt op beide.
+- ±3,1 GB RAM per student: op LF-HV01 past 1 student.

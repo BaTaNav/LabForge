@@ -17,7 +17,8 @@ function Export-LFAccessList {
     .PARAMETER Address
         Adres dat studenten gebruiken. Standaard de ComputerName van de host uit de config.
     .PARAMETER UserName
-        Login op de VM's. Standaard root.
+        Login voor alle VM's. Zonder deze parameter: per machine de loginUser uit de
+        template, anders root.
     .PARAMETER Force
         Bestaande fiches van dezelfde sessie overschrijven.
     .EXAMPLE
@@ -38,7 +39,7 @@ function Export-LFAccessList {
         [string]$Address,
 
         [ValidatePattern('^[a-z_][a-z0-9_-]{0,31}$')]
-        [string]$UserName = 'root',
+        [string]$UserName,
 
         [switch]$Force
     )
@@ -57,10 +58,13 @@ function Export-LFAccessList {
         }
 
         # Dienstnamen (ssh, rdp, ...) uit de template: sleutel "<machine>/<interne poort>"
+        # en de login per machine (loginUser)
         $portNames = @{}
+        $loginUsers = @{}
         try {
             $template = Get-LFTemplate -Name $Session.Template
             foreach ($machine in @($template.machines)) {
+                if ($machine.PSObject.Properties['loginUser'] -and $machine.loginUser) { $loginUsers[$machine.name] = $machine.loginUser }
                 if ($machine.PSObject.Properties['ports']) {
                     foreach ($port in @($machine.ports)) { $portNames["$($machine.name)/$($port.internalPort)"] = $port.name }
                 }
@@ -69,6 +73,18 @@ function Export-LFAccessList {
         catch {
             Write-Verbose "Template '$($Session.Template)' niet gelezen; dienstnamen worden afgeleid."
         }
+
+        # Login: -UserName voor alles, anders loginUser van de machine, anders root
+        # ($PSBoundParameters hier lezen: in de scriptblock zijn het die van de scriptblock)
+        $hasUserName = $PSBoundParameters.ContainsKey('UserName')
+        $getLogin = {
+            param($Machine)
+            if ($hasUserName) { return $UserName }
+            if ($Machine -and $loginUsers.ContainsKey($Machine)) { return $loginUsers[$Machine] }
+            'root'
+        }
+
+        # 1. Rijen: één per student per poort
 
         # 1. Rijen: één per student per poort
         $rows = foreach ($student in @($Session.Students)) {
@@ -87,23 +103,24 @@ function Export-LFAccessList {
                 [pscustomobject]@{
                     StudentId = $student.StudentId; Name = $name; Status = $student.Status
                     Machine = ''; Service = ''; Address = $Address; Port = ''
-                    Login = $UserName; Password = $password; Command = ''; Note = $note
+                    Login = (& $getLogin $null); Password = $password; Command = ''; Note = $note
                 }
                 continue
             }
 
             foreach ($m in $mappings) {
+                $login = & $getLogin $m.Machine
                 $service = $portNames["$($m.Machine)/$($m.InternalPort)"]
                 if (-not $service) { $service = "$($m.Protocol)/$($m.InternalPort)".ToLower() }
                 $command = switch ([int]$m.InternalPort) {
-                    22 { "ssh -p $($m.ExternalPort) $UserName@$Address" }
+                    22 { "ssh -p $($m.ExternalPort) $login@$Address" }
                     3389 { "mstsc /v:${Address}:$($m.ExternalPort)" }
                     default { '' }
                 }
                 [pscustomobject]@{
                     StudentId = $student.StudentId; Name = $name; Status = $student.Status
                     Machine = $m.Machine; Service = $service; Address = $Address; Port = $m.ExternalPort
-                    Login = $UserName; Password = $password; Command = $command; Note = $note
+                    Login = $login; Password = $password; Command = $command; Note = $note
                 }
             }
         }
@@ -131,15 +148,16 @@ function Export-LFAccessList {
             $lines = foreach ($r in $group.Group) {
                 if (-not $r.Port) { continue }
                 "<tr><td>$(& $enc $r.Machine)</td><td>$(& $enc $r.Service)</td>" +
-                "<td><code>$(& $enc $r.Address):$(& $enc $r.Port)</code></td><td><code>$(& $enc $r.Command)</code></td></tr>"
+                "<td><code>$(& $enc $r.Address):$(& $enc $r.Port)</code></td><td><code>$(& $enc $r.Login)</code></td>" +
+                "<td><code>$(& $enc $r.Command)</code></td></tr>"
             }
             $warning = if ($first.Status -eq 'Warning') { "<p class=`"warn`">Let op: $(& $enc $first.Note)</p>" } else { '' }
 
             "<section class=`"card`">" +
             "<h2>$(& $enc $first.Name)</h2>" +
             "<p class=`"meta`">Student: $(& $enc $first.StudentId) &middot; Sessie: $(& $enc $Session.SessionId) &middot; Labo: $(& $enc $Session.Template)</p>" +
-            "<table><thead><tr><th>Machine</th><th>Dienst</th><th>Adres</th><th>Commando</th></tr></thead><tbody>$($lines -join '')</tbody></table>" +
-            "<p class=`"cred`">Login: <code>$(& $enc $first.Login)</code> &nbsp; Wachtwoord: <code>$(& $enc $first.Password)</code></p>" +
+            "<table><thead><tr><th>Machine</th><th>Dienst</th><th>Adres</th><th>Login</th><th>Commando</th></tr></thead><tbody>$($lines -join '')</tbody></table>" +
+            "<p class=`"cred`">Wachtwoord: <code>$(& $enc $first.Password)</code></p>" +
             $warning +
             "</section>"
         }

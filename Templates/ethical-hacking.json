@@ -1,27 +1,31 @@
 {
   "$schema": "../Schemas/labtemplate.schema.json",
   "name": "ethical-hacking",
-  "displayName": "Ethical Hacking - basislabo",
-  "description": "Aanvalsmachine en doelwit in een geisoleerd netwerk per student.",
+  "displayName": "Ethical Hacking - Scanning & Enumeration",
+  "description": "Labo H7 (Labs 0, A en B): Kali met GUI als scanstation en lab-srv (Ubuntu Server 24.04, gebouwd met lab-srv-setup.sh) als doelwit, in een geisoleerd netwerk per student.",
   "provider": "HyperV",
   "network": { "type": "Internal" },
   "machines": [
     {
       "name": "kali",
       "cpu": 2,
-      "memoryMB": 4096,
+      "memoryMB": 2048,
       "image": "kali-base.vhdx",
+      "loginUser": "kali",
       "ports": [
-        { "name": "ssh", "internalPort": 22,   "protocol": "TCP" },
-        { "name": "rdp", "internalPort": 3389, "protocol": "TCP" }
+        { "name": "rdp", "internalPort": 3389, "protocol": "TCP" },
+        { "name": "ssh", "internalPort": 22,   "protocol": "TCP" }
       ]
     },
     {
-      "name": "target",
+      "name": "lab-srv",
       "cpu": 1,
-      "memoryMB": 2048,
-      "image": "target-base.vhdx",
-      "ports": []
+      "memoryMB": 1024,
+      "image": "lab-srv-base.vhdx",
+      "loginUser": "student",
+      "ports": [
+        { "name": "ssh", "internalPort": 22, "protocol": "TCP" }
+      ]
     }
   ]
 }

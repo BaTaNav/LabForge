@@ -64,6 +64,37 @@ Describe 'Export-LFAccessList' {
         $rows[1].Command | Should -Be 'mstsc /v:lf-hv01.lab:40001'
     }
 
+        It 'gebruikt de loginUser van de machine uit de template' {
+        Mock Get-LFTemplate -ModuleName LabForge {
+            [pscustomobject]@{ machines = @([pscustomobject]@{
+                        name      = 'kali'
+                        loginUser = 'kali'
+                        ports     = @([pscustomobject]@{ name = 'ssh'; internalPort = 22 })
+                    }) }
+        }
+        $out = Join-Path $TestDrive 't-login'
+        $r = Export-LFAccessList -Session $session -OutputPath $out
+        $rows = @(Import-Csv -Path $r.CsvPath -Delimiter ';' | Where-Object StudentId -eq 'student01')
+        $rows[0].Login | Should -Be 'kali'
+        $rows[0].Command | Should -Be 'ssh -p 40000 kali@lf-hv01.lab'
+        Get-Content -Path $r.HtmlPath -Raw | Should -Match '<td><code>kali</code></td>'
+    }
+
+    It 'laat -UserName de loginUser uit de template overschrijven' {
+        Mock Get-LFTemplate -ModuleName LabForge {
+            [pscustomobject]@{ machines = @([pscustomobject]@{
+                        name      = 'kali'
+                        loginUser = 'kali'
+                        ports     = @([pscustomobject]@{ name = 'ssh'; internalPort = 22 })
+                    }) }
+        }
+        $out = Join-Path $TestDrive 't-username'
+        $r = Export-LFAccessList -Session $session -OutputPath $out -UserName 'student'
+        $rows = @(Import-Csv -Path $r.CsvPath -Delimiter ';' | Where-Object StudentId -eq 'student01')
+        $rows.Login | Should -Not -Contain 'kali'
+        $rows[0].Command | Should -Be 'ssh -p 40000 student@lf-hv01.lab'
+    }
+
     It 'zet een student met Error in de CSV zonder wachtwoord, en niet op een fiche' {
         $out = Join-Path $TestDrive 't3'
         $r = Export-LFAccessList -Session $session -OutputPath $out
